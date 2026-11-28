@@ -7,6 +7,10 @@ import type {
   Order,
   OrderItem,
   OrderStatus,
+  OrderTemplate,
+  OrderTemplateItem,
+  OrderTemplateLoadItem,
+  OrderTemplateLoadPayload,
   ReorderPreviewItem,
   ReorderPreviewPayload,
 } from '../types/index.js';
@@ -25,6 +29,26 @@ interface CustomerOrderMutationPayload {
   order: Order;
 }
 
+interface TemplatesListPayload {
+  templates: OrderTemplate[];
+}
+
+interface TemplateMutationPayload {
+  message: string;
+  template: OrderTemplate;
+}
+
+interface EditableTemplateItem {
+  product_id: number;
+  description: string;
+  unit_name: string;
+  allow_decimal: boolean;
+  unit_price: number;
+  stock_quantity: number;
+  is_active: boolean;
+  quantityTenths: number;
+}
+
 const EMPTY_SUMMARY: CustomerOrdersSummary = {
   count: 0,
   total_spend: 0,
@@ -40,6 +64,7 @@ const EMPTY_SUMMARY: CustomerOrdersSummary = {
 };
 
 export interface CustomerDashboardComponent {
+  activeTab: 'orders' | 'templates';
   orders: Order[];
   summary: CustomerOrdersSummary;
   selectedOrderIds: number[];
@@ -62,8 +87,29 @@ export interface CustomerDashboardComponent {
   cancelModalOpen: boolean;
   cancelReason: string;
   cancellingOrder: boolean;
+  templates: OrderTemplate[];
+  templatesLoading: boolean;
+  templatesError: string;
+  loadingTemplateId: number | null;
+  saveOrderTemplateModalOpen: boolean;
+  saveOrderTemplateName: string;
+  saveOrderTemplateNotes: string;
+  savingOrderTemplate: boolean;
+  saveOrderTemplateError: string;
+  editTemplateModalOpen: boolean;
+  editingTemplateId: number | null;
+  editTemplateName: string;
+  editTemplateNotes: string;
+  editTemplateItems: EditableTemplateItem[];
+  savingTemplateEdit: boolean;
+  editTemplateError: string;
+  deleteTemplateModalOpen: boolean;
+  deletingTemplate: OrderTemplate | null;
+  deletingTemplateBusy: boolean;
   init(): Promise<void>;
+  setTab(tab: 'orders' | 'templates'): void;
   loadOrders(): Promise<void>;
+  loadTemplates(): Promise<void>;
   applyFilters(): Promise<void>;
   resetFilters(): Promise<void>;
   isSelected(orderId: number): boolean;
@@ -73,6 +119,7 @@ export interface CustomerDashboardComponent {
   get selectedCount(): number;
   get selectedTotalSpend(): number;
   get activePipelineCount(): number;
+  get editTemplateEstimatedTotal(): number;
   openOrderDetail(orderId: number): Promise<void>;
   closeOrderDetail(): void;
   startEditingNotes(): void;
@@ -81,6 +128,21 @@ export interface CustomerDashboardComponent {
   openCancelModal(): void;
   closeCancelModal(): void;
   confirmCancelOrder(): Promise<void>;
+  openSaveOrderTemplateModal(): void;
+  closeSaveOrderTemplateModal(): void;
+  submitSaveOrderTemplate(): Promise<void>;
+  openEditTemplateModal(template: OrderTemplate): void;
+  closeEditTemplateModal(): void;
+  incrementEditTemplateItem(productId: number): void;
+  decrementEditTemplateItem(productId: number): void;
+  removeEditTemplateItem(productId: number): void;
+  saveEditedTemplate(): Promise<void>;
+  openDeleteTemplateModal(template: OrderTemplate): void;
+  closeDeleteTemplateModal(): void;
+  confirmDeleteTemplate(): Promise<void>;
+  loadTemplateIntoCart(templateId: number): Promise<void>;
+  formatTemplateItemQty(item: Pick<OrderTemplateItem, 'quantity' | 'unit_name' | 'allow_decimal'>): string;
+  formatEditableItemQty(item: EditableTemplateItem): string;
   reorderOrder(orderId: number): Promise<void>;
   confirmReorder(mode: 'merge' | 'replace'): void;
   cancelReorderChoice(): void;
@@ -94,6 +156,7 @@ export interface CustomerDashboardComponent {
 
 export function customerDashboardPage(): CustomerDashboardComponent {
   return {
+    activeTab: 'orders',
     orders: [],
     summary: { ...EMPTY_SUMMARY },
     selectedOrderIds: [],
@@ -116,12 +179,60 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     cancelModalOpen: false,
     cancelReason: '',
     cancellingOrder: false,
+    templates: [],
+    templatesLoading: false,
+    templatesError: '',
+    loadingTemplateId: null,
+    saveOrderTemplateModalOpen: false,
+    saveOrderTemplateName: '',
+    saveOrderTemplateNotes: '',
+    savingOrderTemplate: false,
+    saveOrderTemplateError: '',
+    editTemplateModalOpen: false,
+    editingTemplateId: null,
+    editTemplateName: '',
+    editTemplateNotes: '',
+    editTemplateItems: [],
+    savingTemplateEdit: false,
+    editTemplateError: '',
+    deleteTemplateModalOpen: false,
+    deletingTemplate: null,
+    deletingTemplateBusy: false,
 
     async init(): Promise<void> {
       window.addEventListener('order:placed', () => {
         void this.loadOrders();
       });
-      await this.loadOrders();
+      window.addEventListener('template:saved', () => {
+        void this.loadTemplates();
+      });
+      await Promise.all([this.loadOrders(), this.loadTemplates()]);
+    },
+
+    setTab(tab: 'orders' | 'templates'): void {
+      this.activeTab = tab;
+      if (tab === 'templates') {
+        void this.loadTemplates();
+      }
+    },
+
+    async loadTemplates(): Promise<void> {
+      this.templatesLoading = true;
+      this.templatesError = '';
+      try {
+        const res = await apiRequest<TemplatesListPayload>('/customer/templates');
+        if (!res.success || !res.data) {
+          this.templatesError = res.message ?? 'Unable to load your saved lists.';
+          this.templates = [];
+          return;
+        }
+        this.templates = res.data.templates;
+      } catch {
+        this.templatesError = 'Network error while loading your saved lists.';
+        this.templates = [];
+      } finally {
+        this.templatesLoading = false;
+      }
     },
 
     async loadOrders(): Promise<void> {
@@ -245,6 +356,17 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       );
     },
 
+    get editTemplateEstimatedTotal(): number {
+      let cents = 0;
+      for (const item of this.editTemplateItems) {
+        if (!item.is_active) {
+          continue;
+        }
+        cents += Math.round(item.unit_price * item.quantityTenths * 10);
+      }
+      return cents / 100;
+    },
+
     async openOrderDetail(orderId: number): Promise<void> {
       this.detailModalOpen = true;
       this.detailLoading = true;
@@ -277,6 +399,329 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.notesDraft = '';
       this.cancelModalOpen = false;
       this.cancelReason = '';
+      this.saveOrderTemplateModalOpen = false;
+      this.saveOrderTemplateName = '';
+      this.saveOrderTemplateNotes = '';
+      this.saveOrderTemplateError = '';
+    },
+
+    openSaveOrderTemplateModal(): void {
+      if (!this.activeOrder) {
+        return;
+      }
+      this.saveOrderTemplateName = '';
+      this.saveOrderTemplateNotes = this.activeOrder.notes ?? '';
+      this.saveOrderTemplateError = '';
+      this.saveOrderTemplateModalOpen = true;
+    },
+
+    closeSaveOrderTemplateModal(): void {
+      if (this.savingOrderTemplate) {
+        return;
+      }
+      this.saveOrderTemplateModalOpen = false;
+      this.saveOrderTemplateName = '';
+      this.saveOrderTemplateNotes = '';
+      this.saveOrderTemplateError = '';
+    },
+
+    async submitSaveOrderTemplate(): Promise<void> {
+      if (!this.activeOrder || this.savingOrderTemplate) {
+        return;
+      }
+
+      const trimmedName = this.saveOrderTemplateName.trim();
+      if (trimmedName === '') {
+        this.saveOrderTemplateError = 'Please enter a name for this saved list.';
+        return;
+      }
+
+      const toast = window.Alpine.store('toast') as ToastStore;
+      this.savingOrderTemplate = true;
+      this.saveOrderTemplateError = '';
+
+      try {
+        const res = await apiRequest<TemplateMutationPayload>('/customer/templates', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: trimmedName,
+            default_notes: this.saveOrderTemplateNotes.trim() || null,
+            order_id: this.activeOrder.id,
+          }),
+        });
+
+        if (!res.success || !res.data?.template) {
+          this.saveOrderTemplateError = res.message ?? 'Could not save this order as a template.';
+          return;
+        }
+
+        const saved = res.data.template;
+        this.saveOrderTemplateModalOpen = false;
+        this.saveOrderTemplateName = '';
+        this.saveOrderTemplateNotes = '';
+        toast.push(`Saved list "${saved.name}" created!`, 'success');
+        await this.loadTemplates();
+      } catch {
+        this.saveOrderTemplateError = 'Network error while saving list.';
+      } finally {
+        this.savingOrderTemplate = false;
+      }
+    },
+
+    openEditTemplateModal(template: OrderTemplate): void {
+      this.editingTemplateId = template.id;
+      this.editTemplateName = template.name;
+      this.editTemplateNotes = template.default_notes ?? '';
+      this.editTemplateItems = template.items.map((item) => ({
+        product_id: item.product_id,
+        description: item.description,
+        unit_name: item.unit_name,
+        allow_decimal: Boolean(item.allow_decimal),
+        unit_price: item.unit_price,
+        stock_quantity: item.stock_quantity,
+        is_active: Boolean(item.is_active),
+        quantityTenths: Math.max(
+          item.allow_decimal ? 1 : 10,
+          Math.round(item.quantity * 10)
+        ),
+      }));
+      this.editTemplateError = '';
+      this.editTemplateModalOpen = true;
+    },
+
+    closeEditTemplateModal(): void {
+      if (this.savingTemplateEdit) {
+        return;
+      }
+      this.editTemplateModalOpen = false;
+      this.editingTemplateId = null;
+      this.editTemplateName = '';
+      this.editTemplateNotes = '';
+      this.editTemplateItems = [];
+      this.editTemplateError = '';
+    },
+
+    incrementEditTemplateItem(productId: number): void {
+      const target = this.editTemplateItems.find((i) => i.product_id === productId);
+      if (!target) {
+        return;
+      }
+      const stepTenths = target.allow_decimal ? 1 : 10;
+      target.quantityTenths += stepTenths;
+    },
+
+    decrementEditTemplateItem(productId: number): void {
+      const target = this.editTemplateItems.find((i) => i.product_id === productId);
+      if (!target) {
+        return;
+      }
+      const stepTenths = target.allow_decimal ? 1 : 10;
+      if (target.quantityTenths - stepTenths >= stepTenths) {
+        target.quantityTenths -= stepTenths;
+      }
+    },
+
+    removeEditTemplateItem(productId: number): void {
+      if (this.editTemplateItems.length <= 1) {
+        this.editTemplateError = 'A saved list must keep at least one item.';
+        return;
+      }
+      this.editTemplateError = '';
+      this.editTemplateItems = this.editTemplateItems.filter((i) => i.product_id !== productId);
+    },
+
+    async saveEditedTemplate(): Promise<void> {
+      if (this.editingTemplateId === null || this.savingTemplateEdit) {
+        return;
+      }
+
+      const trimmedName = this.editTemplateName.trim();
+      if (trimmedName === '') {
+        this.editTemplateError = 'Template name is required.';
+        return;
+      }
+      if (this.editTemplateItems.length === 0) {
+        this.editTemplateError = 'A saved list must contain at least one item.';
+        return;
+      }
+
+      const toast = window.Alpine.store('toast') as ToastStore;
+      this.savingTemplateEdit = true;
+      this.editTemplateError = '';
+
+      try {
+        const res = await apiRequest<TemplateMutationPayload>(
+          `/customer/templates/${this.editingTemplateId}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({
+              name: trimmedName,
+              default_notes: this.editTemplateNotes.trim() || null,
+              items: this.editTemplateItems.map((item) => ({
+                product_id: item.product_id,
+                quantity: Number((item.quantityTenths / 10).toFixed(2)),
+              })),
+            }),
+          }
+        );
+
+        if (!res.success || !res.data?.template) {
+          this.editTemplateError = res.message ?? 'Could not update saved list.';
+          return;
+        }
+
+        this.editTemplateModalOpen = false;
+        this.editingTemplateId = null;
+        this.editTemplateItems = [];
+        toast.push(res.data.message || 'Saved list updated.', 'success');
+        await this.loadTemplates();
+      } catch {
+        this.editTemplateError = 'Network error while updating saved list.';
+      } finally {
+        this.savingTemplateEdit = false;
+      }
+    },
+
+    openDeleteTemplateModal(template: OrderTemplate): void {
+      this.deletingTemplate = template;
+      this.deleteTemplateModalOpen = true;
+    },
+
+    closeDeleteTemplateModal(): void {
+      if (this.deletingTemplateBusy) {
+        return;
+      }
+      this.deleteTemplateModalOpen = false;
+      this.deletingTemplate = null;
+    },
+
+    async confirmDeleteTemplate(): Promise<void> {
+      if (!this.deletingTemplate || this.deletingTemplateBusy) {
+        return;
+      }
+
+      const toast = window.Alpine.store('toast') as ToastStore;
+      this.deletingTemplateBusy = true;
+
+      try {
+        const res = await apiRequest<{ message: string }>(
+          `/customer/templates/${this.deletingTemplate.id}`,
+          { method: 'DELETE' }
+        );
+
+        if (!res.success) {
+          toast.push(res.message ?? 'Could not delete saved list.', 'error');
+          return;
+        }
+
+        const deletedName = this.deletingTemplate.name;
+        this.deleteTemplateModalOpen = false;
+        this.deletingTemplate = null;
+        toast.push(`Deleted saved list "${deletedName}".`, 'success');
+        await this.loadTemplates();
+      } catch {
+        toast.push('Network error while deleting saved list.', 'error');
+      } finally {
+        this.deletingTemplateBusy = false;
+      }
+    },
+
+    async loadTemplateIntoCart(templateId: number): Promise<void> {
+      if (this.loadingTemplateId !== null) {
+        return;
+      }
+
+      const toast = window.Alpine.store('toast') as ToastStore;
+      const cart = window.Alpine.store('cart') as CartStore;
+      this.loadingTemplateId = templateId;
+
+      try {
+        const res = await apiRequest<OrderTemplateLoadPayload>(
+          `/customer/templates/${templateId}/load`,
+          { method: 'POST' }
+        );
+
+        if (!res.success || !res.data) {
+          toast.push(res.message ?? 'Could not load saved list.', 'error');
+          return;
+        }
+
+        const payload = res.data;
+        if (!payload.summary.can_load) {
+          toast.push(
+            `None of the items in "${payload.template_name}" are currently in stock.`,
+            'error'
+          );
+          return;
+        }
+
+        const toCartItem = (item: OrderTemplateLoadItem): CartItem => ({
+          productId: item.product_id,
+          categoryId: item.category_id,
+          categorySlug: item.category_slug,
+          categoryName: item.category_name,
+          sku: item.sku,
+          description: item.description,
+          unitName: item.unit_name || 'Unit',
+          allowDecimal: Boolean(item.allow_decimal),
+          stepSize: item.step_size || (item.allow_decimal ? 0.1 : 1),
+          unitPrice: item.unit_price,
+          quantityTenths: Math.round(item.suggested_quantity * 10),
+          imagePath: item.image_path,
+          maxStock: item.stock_quantity,
+        });
+
+        const hadItemsInCart = cart.totalItems > 0;
+        const loadItems = [...payload.available, ...payload.adjusted].map(toCartItem);
+        cart.addBulkItems(loadItems, 'merge');
+
+        if (payload.default_notes && payload.default_notes.trim() !== '') {
+          window.dispatchEvent(
+            new CustomEvent<{ notes: string }>('cart:set-notes', {
+              detail: { notes: payload.default_notes.trim() },
+            })
+          );
+        }
+
+        const notes: string[] = [];
+        if (payload.summary.adjusted_count > 0) {
+          notes.push(`${payload.summary.adjusted_count} qty adjusted to stock`);
+        }
+        if (payload.summary.unavailable_count > 0) {
+          notes.push(`${payload.summary.unavailable_count} unavailable skipped`);
+        }
+
+        const verb = hadItemsInCart ? 'Merged' : 'Loaded';
+        const baseMsg = `${verb} ${loadItems.length} item(s) from "${payload.template_name}" into your cart.`;
+        const fullMsg = notes.length > 0 ? `${baseMsg} (${notes.join('; ')})` : baseMsg;
+        const toastType =
+          payload.summary.adjusted_count > 0 || payload.summary.unavailable_count > 0
+            ? 'info'
+            : 'success';
+
+        toast.push(fullMsg, toastType);
+        cart.open();
+      } catch {
+        toast.push('Network error while loading saved list.', 'error');
+      } finally {
+        this.loadingTemplateId = null;
+      }
+    },
+
+    formatTemplateItemQty(item: Pick<OrderTemplateItem, 'quantity' | 'unit_name' | 'allow_decimal'>): string {
+      const unit = item.unit_name || 'Unit';
+      if (item.allow_decimal) {
+        return `${item.quantity.toFixed(1)} ${unit}`;
+      }
+      return `${Math.round(item.quantity)} ${unit}`;
+    },
+
+    formatEditableItemQty(item: EditableTemplateItem): string {
+      const qty = item.quantityTenths / 10;
+      if (item.allow_decimal) {
+        return `${qty.toFixed(1)} ${item.unit_name}`;
+      }
+      return `${Math.round(qty)} ${item.unit_name}`;
     },
 
     startEditingNotes(): void {

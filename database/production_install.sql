@@ -180,11 +180,38 @@ CREATE TABLE IF NOT EXISTS `email_logs` (
   CONSTRAINT `fk_email_logs_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 11. order_templates
+CREATE TABLE IF NOT EXISTS `order_templates` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id` INT UNSIGNED NOT NULL,
+  `name` VARCHAR(120) NOT NULL,
+  `default_notes` TEXT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_order_templates_user_name` (`user_id`, `name`),
+  CONSTRAINT `fk_order_templates_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 12. order_template_items
+CREATE TABLE IF NOT EXISTS `order_template_items` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `template_id` INT UNSIGNED NOT NULL,
+  `product_id` INT UNSIGNED NOT NULL,
+  `quantity` DECIMAL(10,2) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_order_template_items_tpl_prod` (`template_id`, `product_id`),
+  KEY `idx_order_template_items_product_id` (`product_id`),
+  CONSTRAINT `fk_order_template_items_template` FOREIGN KEY (`template_id`) REFERENCES `order_templates` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION,
+  CONSTRAINT `fk_order_template_items_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE CASCADE ON UPDATE NO ACTION
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Record migrations in phinxlog
 INSERT IGNORE INTO `phinxlog` (`version`, `migration_name`, `start_time`, `end_time`, `breakpoint`) VALUES
   (20261126000100, 'CreateInitialSchema', NOW(), NOW(), 0),
   (20261126000200, 'CreatePasswordResetsTable', NOW(), NOW(), 0),
-  (20261128000300, 'AddCancelledOrderStatus', NOW(), NOW(), 0);
+  (20261128000300, 'AddCancelledOrderStatus', NOW(), NOW(), 0),
+  (20261128000400, 'CreateOrderTemplatesTables', NOW(), NOW(), 0);
 
 -- Seed categories
 INSERT IGNORE INTO `categories` (`id`, `name`, `slug`, `sort_order`) VALUES

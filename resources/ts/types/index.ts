@@ -231,6 +231,92 @@ export interface ReorderPreviewPayload {
   summary: ReorderPreviewSummary;
 }
 
+export type OrderTemplateItemStatus = 'available' | 'adjusted' | 'unavailable';
+
+export interface OrderTemplateItem {
+  id: number;
+  product_id: number;
+  category_id: number;
+  category_slug: string;
+  category_name: string;
+  sku: string;
+  description: string;
+  unit_name: string;
+  allow_decimal: boolean;
+  step_size: number;
+  image_path: string | null;
+  unit_price: number;
+  stock_quantity: number;
+  is_active: boolean;
+  quantity: number;
+  suggested_quantity: number;
+  line_total: number;
+  status: OrderTemplateItemStatus;
+  status_reason: string | null;
+}
+
+export interface OrderTemplateAvailability {
+  available_count: number;
+  adjusted_count: number;
+  unavailable_count: number;
+  can_load: boolean;
+}
+
+export interface OrderTemplate {
+  id: number;
+  name: string;
+  default_notes: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  item_count: number;
+  estimated_total: number;
+  availability: OrderTemplateAvailability;
+  items: OrderTemplateItem[];
+}
+
+export interface OrderTemplateLoadItem {
+  product_id: number;
+  category_id?: number;
+  category_slug?: string;
+  category_name?: string;
+  sku: string;
+  description: string;
+  unit_name: string;
+  allow_decimal: boolean;
+  step_size: number;
+  image_path: string | null;
+  unit_price: number;
+  stock_quantity: number;
+  requested_quantity: number;
+  suggested_quantity: number;
+  reason?: string;
+}
+
+export interface OrderTemplateLoadUnavailableItem {
+  product_id: number;
+  description: string;
+  unit_name: string;
+  requested_quantity: number;
+  reason: string;
+}
+
+export interface OrderTemplateLoadPayload {
+  template_id: number;
+  template_name: string;
+  default_notes: string | null;
+  available: OrderTemplateLoadItem[];
+  adjusted: OrderTemplateLoadItem[];
+  unavailable: OrderTemplateLoadUnavailableItem[];
+  summary: {
+    total_items: number;
+    available_count: number;
+    adjusted_count: number;
+    unavailable_count: number;
+    estimated_total: number;
+    can_load: boolean;
+  };
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;

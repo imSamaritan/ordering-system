@@ -553,24 +553,91 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
                 </template>
 
                 <template x-if="$store.auth.user && ($store.auth.user.role === 'customer' || $store.auth.user.role === 'company') && $store.cart.items.length > 0">
-                    <button
-                        type="button"
-                        :disabled="submittingOrder"
-                        @click="submitOrder()"
-                        class="w-full rounded-xl bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 disabled:opacity-60 text-white font-semibold py-3 sm:py-2.5 text-sm transition-colors cursor-pointer"
-                    >
-                        <span x-text="submittingOrder ? 'Placing Order...' : 'Place Order'"></span>
-                    </button>
+                    <div class="space-y-2">
+                        <button
+                            type="button"
+                            :disabled="submittingOrder"
+                            @click="submitOrder()"
+                            class="w-full rounded-xl bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 disabled:opacity-60 text-white font-semibold py-3 sm:py-2.5 text-sm transition-colors cursor-pointer"
+                        >
+                            <span x-text="submittingOrder ? 'Placing Order...' : 'Place Order'"></span>
+                        </button>
+
+                        <!-- Inline Save Cart as Template Form -->
+                        <div
+                            x-show="saveTemplateOpen"
+                            x-cloak
+                            class="rounded-xl border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/40 p-3 space-y-2"
+                        >
+                            <label for="cart-template-name" class="block text-xs font-semibold text-emerald-950 dark:text-emerald-200">
+                                Save Cart as Standing List
+                            </label>
+                            <input
+                                id="cart-template-name"
+                                type="text"
+                                maxlength="120"
+                                x-model="templateName"
+                                @keydown.enter.prevent="saveCartAsTemplate()"
+                                placeholder="e.g. Weekly Kitchen Order"
+                                class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-base sm:text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                            >
+                            <p class="text-[11px] text-emerald-800/80 dark:text-emerald-300/80">
+                                Current delivery notes (if any) will also be saved with this list.
+                            </p>
+                            <p
+                                x-show="saveTemplateError"
+                                x-text="saveTemplateError"
+                                class="text-xs text-red-700 dark:text-red-300"
+                            ></p>
+                            <div class="flex items-center justify-end gap-2">
+                                <button
+                                    type="button"
+                                    @click="closeSaveTemplateForm()"
+                                    :disabled="savingTemplate"
+                                    class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="saveCartAsTemplate()"
+                                    :disabled="savingTemplate"
+                                    class="rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                    <span x-text="savingTemplate ? 'Saving...' : 'Save List'"></span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </template>
 
-                <button
-                    type="button"
+                <div
                     x-show="$store.cart.items.length > 0"
-                    @click="clearCart()"
-                    class="w-full text-xs text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 py-1.5 cursor-pointer"
+                    class="flex items-center justify-between gap-2 pt-0.5"
                 >
-                    Clear Cart
-                </button>
+                    <template x-if="$store.auth.user && ($store.auth.user.role === 'customer' || $store.auth.user.role === 'company')">
+                        <button
+                            type="button"
+                            x-show="!saveTemplateOpen"
+                            @click="openSaveTemplateForm()"
+                            data-save-cart-template="true"
+                            class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-400 hover:text-emerald-950 dark:hover:text-emerald-300 py-1.5 cursor-pointer"
+                        >
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                            </svg>
+                            <span>Save Cart as Template</span>
+                        </button>
+                    </template>
+
+                    <button
+                        type="button"
+                        @click="clearCart()"
+                        class="ml-auto text-xs text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 py-1.5 cursor-pointer"
+                    >
+                        Clear Cart
+                    </button>
+                </div>
             </div>
         </div>
     </div>

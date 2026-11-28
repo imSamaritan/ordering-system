@@ -6,12 +6,14 @@ use App\Controllers\AuthController;
 use App\Controllers\CatalogController;
 use App\Controllers\CustomerDashboardController;
 use App\Controllers\OrderController;
+use App\Controllers\OrderTemplateController;
 use App\Controllers\ReportController;
 use App\Controllers\SupplierDashboardController;
 use App\Middleware\JwtCookieAuthMiddleware;
 use App\Repositories\EmailLogRepository;
 use App\Repositories\EmailVerificationRepository;
 use App\Repositories\OrderRepository;
+use App\Repositories\OrderTemplateRepository;
 use App\Repositories\PasswordResetRepository;
 use App\Repositories\ProductRepository;
 use App\Repositories\UserRepository;
@@ -162,6 +164,16 @@ return [
 
     OrderRepository::class => static fn (ContainerInterface $c): OrderRepository => new OrderRepository(
         $c->get(Connection::class)
+    ),
+
+    OrderTemplateRepository::class => static fn (ContainerInterface $c): OrderTemplateRepository => new OrderTemplateRepository(
+        $c->get(Connection::class)
+    ),
+
+    OrderTemplateController::class => static fn (ContainerInterface $c): OrderTemplateController => new OrderTemplateController(
+        $c->get(OrderTemplateRepository::class),
+        $c->get(OrderRepository::class),
+        $c->get(ProductRepository::class)
     ),
 
     OrderService::class => static function (ContainerInterface $container): OrderService {
