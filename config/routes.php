@@ -6,6 +6,7 @@ use App\Controllers\AuthController;
 use App\Controllers\CatalogController;
 use App\Controllers\CustomerDashboardController;
 use App\Controllers\OrderController;
+use App\Controllers\OrderTemplateController;
 use App\Controllers\ReportController;
 use App\Controllers\SupplierDashboardController;
 use App\Middleware\JwtCookieAuthMiddleware;
@@ -110,6 +111,17 @@ return static function (App $app): void {
             ->add(new RoleMiddleware('customer', 'company'))
             ->add(JwtCookieAuthMiddleware::class);
         $group->get('/customer/reports/pdf', [ReportController::class, 'customerStatementPdf'])
+            ->add(new RoleMiddleware('customer', 'company'))
+            ->add(JwtCookieAuthMiddleware::class);
+
+        // Customer / Company Saved Order Templates (Standing Lists)
+        $group->group('/customer/templates', function (RouteCollectorProxy $templates): void {
+            $templates->get('', [OrderTemplateController::class, 'index']);
+            $templates->post('', [OrderTemplateController::class, 'create']);
+            $templates->patch('/{id:[0-9]+}', [OrderTemplateController::class, 'update']);
+            $templates->delete('/{id:[0-9]+}', [OrderTemplateController::class, 'delete']);
+            $templates->post('/{id:[0-9]+}/load', [OrderTemplateController::class, 'load']);
+        })
             ->add(new RoleMiddleware('customer', 'company'))
             ->add(JwtCookieAuthMiddleware::class);
 

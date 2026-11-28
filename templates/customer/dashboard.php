@@ -46,6 +46,53 @@ $base = $basePath ?? '';
         </div>
     </div>
 
+    <!-- Dashboard Section Tabs -->
+    <div class="border-b border-stone-200 dark:border-stone-800 flex items-center gap-2 overflow-x-auto" role="tablist" aria-label="Dashboard sections">
+        <button
+            type="button"
+            role="tab"
+            :aria-selected="(activeTab === 'orders').toString()"
+            @click="setTab('orders')"
+            data-dashboard-tab="orders"
+            :class="activeTab === 'orders'
+                ? 'border-emerald-700 dark:border-emerald-400 text-emerald-900 dark:text-emerald-300'
+                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'"
+            class="inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer"
+        >
+            <span>Order History</span>
+            <span
+                class="inline-flex items-center justify-center rounded-full px-2 py-0.5 text-[11px] font-bold"
+                :class="activeTab === 'orders'
+                    ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-300'
+                    : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400'"
+                x-text="orders.length"
+            ></span>
+        </button>
+
+        <button
+            type="button"
+            role="tab"
+            :aria-selected="(activeTab === 'templates').toString()"
+            @click="setTab('templates')"
+            data-dashboard-tab="templates"
+            :class="activeTab === 'templates'
+                ? 'border-emerald-700 dark:border-emerald-400 text-emerald-900 dark:text-emerald-300'
+                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'"
+            class="inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer"
+        >
+            <span>Saved Lists</span>
+            <span
+                class="inline-flex items-center justify-center rounded-full px-2 py-0.5 text-[11px] font-bold"
+                :class="activeTab === 'templates'
+                    ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-300'
+                    : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400'"
+                x-text="templates.length"
+            ></span>
+        </button>
+    </div>
+
+    <!-- Orders Tab Panel -->
+    <div x-show="activeTab === 'orders'" class="space-y-5 sm:space-y-6">
     <!-- Summary Metric Cards -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div class="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/40 p-4 sm:p-5 shadow-xs">
@@ -330,6 +377,160 @@ $base = $basePath ?? '';
             </div>
         </template>
     </div>
+    </div>
+
+    <!-- Saved Lists Tab Panel -->
+    <div x-show="activeTab === 'templates'" x-cloak class="space-y-5" data-saved-lists-panel="true">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+                <h2 class="text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100">Saved Order Templates</h2>
+                <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400">
+                    Standing lists automatically use live catalog pricing and stock levels when loaded into your cart.
+                </p>
+            </div>
+            <a
+                href="<?= htmlspecialchars($base . '/', ENT_QUOTES, 'UTF-8') ?>"
+                class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 px-3.5 py-2 text-xs font-semibold transition-colors self-start sm:self-auto"
+            >
+                <span>Build New List on Storefront</span>
+            </a>
+        </div>
+
+        <template x-if="templatesLoading">
+            <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-10 text-center text-sm text-stone-500 dark:text-stone-400">
+                Loading your saved lists...
+            </div>
+        </template>
+
+        <template x-if="!templatesLoading && templatesError !== ''">
+            <div class="rounded-xl border border-red-200 dark:border-red-900/80 bg-red-50 dark:bg-red-950/60 px-4 py-3 text-sm text-red-800 dark:text-red-300" x-text="templatesError"></div>
+        </template>
+
+        <template x-if="!templatesLoading && templatesError === '' && templates.length === 0">
+            <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-8 sm:p-10 text-center space-y-3">
+                <p class="text-sm font-semibold text-stone-800 dark:text-stone-200">No saved lists yet</p>
+                <p class="text-xs sm:text-sm text-stone-500 dark:text-stone-400 max-w-md mx-auto">
+                    Add items to your cart and click <strong>Save Cart as Template</strong>, or open any past order and click <strong>Save as Template</strong> to build reusable weekly baskets.
+                </p>
+                <div>
+                    <a
+                        href="<?= htmlspecialchars($base . '/', ENT_QUOTES, 'UTF-8') ?>"
+                        class="inline-flex items-center justify-center rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-4 py-2 text-xs font-semibold transition-colors"
+                    >
+                        Browse Storefront
+                    </a>
+                </div>
+            </div>
+        </template>
+
+        <template x-if="!templatesLoading && templatesError === '' && templates.length > 0">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <template x-for="tpl in templates" :key="tpl.id">
+                    <article
+                        data-template-card="true"
+                        class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-xs flex flex-col justify-between overflow-hidden"
+                    >
+                        <div class="p-4 sm:p-5 space-y-3.5">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <h3 class="text-base font-bold text-stone-900 dark:text-stone-100 break-words" x-text="tpl.name"></h3>
+                                    <p class="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                                        <span x-text="tpl.item_count"></span> item(s)
+                                        <span x-show="tpl.updated_at" x-text="' · Updated ' + tpl.updated_at"></span>
+                                    </p>
+                                </div>
+                                <div class="text-right shrink-0">
+                                    <div class="text-base font-bold font-mono text-emerald-900 dark:text-emerald-400" x-text="formatPrice(tpl.estimated_total)"></div>
+                                    <div class="text-[10px] uppercase tracking-wider font-semibold text-stone-400 dark:text-stone-500">Live estimate</div>
+                                </div>
+                            </div>
+
+                            <!-- Live Stock Badges -->
+                            <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                                <template x-if="tpl.availability.adjusted_count === 0 && tpl.availability.unavailable_count === 0">
+                                    <span class="inline-flex items-center rounded-full border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 text-emerald-800 dark:text-emerald-300">
+                                        All items in stock
+                                    </span>
+                                </template>
+                                <template x-if="tpl.availability.adjusted_count > 0">
+                                    <span class="inline-flex items-center rounded-full border border-amber-200 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-0.5 text-amber-800 dark:text-amber-300">
+                                        <span x-text="tpl.availability.adjusted_count"></span>&nbsp;low stock (will adjust)
+                                    </span>
+                                </template>
+                                <template x-if="tpl.availability.unavailable_count > 0">
+                                    <span class="inline-flex items-center rounded-full border border-red-200 dark:border-red-800/80 bg-red-50 dark:bg-red-950/50 px-2.5 py-0.5 text-red-700 dark:text-red-300">
+                                        <span x-text="tpl.availability.unavailable_count"></span>&nbsp;unavailable
+                                    </span>
+                                </template>
+                            </div>
+
+                            <!-- Default Delivery Notes -->
+                            <template x-if="tpl.default_notes">
+                                <div class="rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200/80 dark:border-stone-700/80 px-3 py-2 text-xs text-stone-600 dark:text-stone-300">
+                                    <span class="font-semibold text-stone-800 dark:text-stone-200">Default note:</span>
+                                    <span x-text="tpl.default_notes"></span>
+                                </div>
+                            </template>
+
+                            <!-- Item Preview List -->
+                            <ul class="divide-y divide-stone-100 dark:divide-stone-800 border-t border-stone-100 dark:border-stone-800 pt-1 text-xs">
+                                <template x-for="item in tpl.items.slice(0, 5)" :key="item.product_id">
+                                    <li class="py-1.5 flex items-center justify-between gap-2">
+                                        <div class="min-w-0 flex items-center gap-1.5">
+                                            <span
+                                                class="truncate font-medium"
+                                                :class="item.status === 'unavailable' ? 'line-through text-stone-400 dark:text-stone-500' : 'text-stone-800 dark:text-stone-200'"
+                                                x-text="item.description"
+                                            ></span>
+                                            <span class="text-stone-400 dark:text-stone-500 shrink-0" x-text="'× ' + formatTemplateItemQty(item)"></span>
+                                        </div>
+                                        <span
+                                            class="font-mono text-stone-600 dark:text-stone-400 shrink-0"
+                                            x-text="item.status === 'unavailable' ? 'Out of stock' : formatPrice(item.line_total)"
+                                        ></span>
+                                    </li>
+                                </template>
+                                <template x-if="tpl.items.length > 5">
+                                    <li class="pt-1.5 text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                                        +<span x-text="tpl.items.length - 5"></span> more item(s)
+                                    </li>
+                                </template>
+                            </ul>
+                        </div>
+
+                        <!-- Card Actions -->
+                        <div class="px-4 sm:px-5 py-3 border-t border-stone-200 dark:border-stone-800 bg-stone-50/80 dark:bg-stone-950/60 flex flex-wrap items-center justify-between gap-2">
+                            <button
+                                type="button"
+                                @click="loadTemplateIntoCart(tpl.id)"
+                                :disabled="loadingTemplateId !== null || !tpl.availability.can_load"
+                                class="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                                <span x-text="loadingTemplateId === tpl.id ? 'Loading...' : 'Load into Cart'"></span>
+                            </button>
+
+                            <div class="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    @click="openEditTemplateModal(tpl)"
+                                    class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                                >
+                                    Edit
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="openDeleteTemplateModal(tpl)"
+                                    class="rounded-lg border border-red-200 dark:border-red-900/80 bg-red-50/70 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-700 dark:text-red-300 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                                >
+                                    Delete
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                </template>
+            </div>
+        </template>
+    </div>
 
     <!-- Order Detail Modal -->
     <div
@@ -339,10 +540,10 @@ $base = $basePath ?? '';
         aria-modal="true"
         aria-label="Order Invoice Details"
         class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-stone-900/60 dark:bg-black/75"
-        @keydown.escape.window="detailModalOpen && !cancelModalOpen && !reorderChoiceModalOpen && closeOrderDetail()"
+        @keydown.escape.window="detailModalOpen && !cancelModalOpen && !reorderChoiceModalOpen && !saveOrderTemplateModalOpen && closeOrderDetail()"
     >
         <div
-            @click.away="!cancelModalOpen && !reorderChoiceModalOpen && closeOrderDetail()"
+            @click.away="!cancelModalOpen && !reorderChoiceModalOpen && !saveOrderTemplateModalOpen && closeOrderDetail()"
             class="bg-white dark:bg-stone-900 rounded-2xl shadow-xl border border-stone-200 dark:border-stone-800 max-w-2xl w-full max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden"
         >
             <div class="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-2 bg-stone-50 dark:bg-stone-950/60 shrink-0">
@@ -520,6 +721,15 @@ $base = $basePath ?? '';
                         <span x-text="activeOrder && reorderingOrderId === activeOrder.id ? 'Checking Stock...' : 'Reorder Items'"></span>
                     </button>
                     <button
+                        x-show="activeOrder"
+                        type="button"
+                        @click="openSaveOrderTemplateModal()"
+                        data-save-order-template="true"
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 px-3.5 py-2.5 sm:py-2 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                        <span>Save as Template</span>
+                    </button>
+                    <button
                         x-show="activeOrder && activeOrder.status === 'pending'"
                         type="button"
                         @click="openCancelModal()"
@@ -675,6 +885,280 @@ $base = $basePath ?? '';
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Save Past Order as Template Modal -->
+    <div
+        x-show="saveOrderTemplateModalOpen"
+        x-cloak
+        role="dialog"
+        aria-modal="true"
+        aria-label="Save Order as Template"
+        class="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-stone-900/65 dark:bg-black/80"
+        @keydown.escape.window="saveOrderTemplateModalOpen && closeSaveOrderTemplateModal()"
+    >
+        <div
+            @click.away="closeSaveOrderTemplateModal()"
+            class="bg-white dark:bg-stone-900 rounded-2xl shadow-xl border border-stone-200 dark:border-stone-800 max-w-md w-full overflow-hidden"
+        >
+            <div class="px-5 py-4 border-b border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950/60 flex items-center justify-between gap-2">
+                <h3 class="text-base font-bold text-stone-900 dark:text-stone-100">Save Order as Standing List</h3>
+                <button
+                    type="button"
+                    @click="closeSaveOrderTemplateModal()"
+                    :disabled="savingOrderTemplate"
+                    class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-200/60 dark:hover:bg-stone-800 text-lg leading-none cursor-pointer disabled:opacity-50"
+                    aria-label="Close save template modal"
+                >&times;</button>
+            </div>
+
+            <form @submit.prevent="submitSaveOrderTemplate()" class="p-5 space-y-4">
+                <p class="text-xs text-stone-600 dark:text-stone-400">
+                    Create a reusable template from
+                    <span class="font-mono font-semibold text-stone-900 dark:text-stone-100" x-text="activeOrder ? activeOrder.order_number : ''"></span>.
+                    Prices will automatically stay aligned with live catalog pricing.
+                </p>
+
+                <div>
+                    <label for="save-order-tpl-name" class="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">List Name</label>
+                    <input
+                        id="save-order-tpl-name"
+                        type="text"
+                        maxlength="120"
+                        required
+                        x-model="saveOrderTemplateName"
+                        placeholder="e.g. Monday Prep Basket"
+                        class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                    >
+                </div>
+
+                <div>
+                    <label for="save-order-tpl-notes" class="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                        Default Delivery Notes <span class="font-normal text-stone-400 dark:text-stone-500">(optional)</span>
+                    </label>
+                    <textarea
+                        id="save-order-tpl-notes"
+                        rows="3"
+                        maxlength="1000"
+                        x-model="saveOrderTemplateNotes"
+                        placeholder="e.g. Deliver before 08:00 at back kitchen entrance"
+                        class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                    ></textarea>
+                </div>
+
+                <p
+                    x-show="saveOrderTemplateError"
+                    x-text="saveOrderTemplateError"
+                    class="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/80 rounded-lg px-3 py-2"
+                ></p>
+
+                <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-1">
+                    <button
+                        type="button"
+                        @click="closeSaveOrderTemplateModal()"
+                        :disabled="savingOrderTemplate"
+                        class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="savingOrderTemplate"
+                        class="rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-4 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        <span x-text="savingOrderTemplate ? 'Saving...' : 'Save List'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Saved List Modal -->
+    <div
+        x-show="editTemplateModalOpen"
+        x-cloak
+        role="dialog"
+        aria-modal="true"
+        aria-label="Edit Saved List"
+        class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-stone-900/60 dark:bg-black/75"
+        @keydown.escape.window="editTemplateModalOpen && closeEditTemplateModal()"
+    >
+        <div
+            @click.away="closeEditTemplateModal()"
+            class="bg-white dark:bg-stone-900 rounded-2xl shadow-xl border border-stone-200 dark:border-stone-800 max-w-xl w-full max-h-[92dvh] flex flex-col overflow-hidden"
+        >
+            <div class="px-4 sm:px-6 py-4 border-b border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950/60 flex items-center justify-between gap-2 shrink-0">
+                <div>
+                    <h3 class="text-base font-bold text-stone-900 dark:text-stone-100">Edit Saved List</h3>
+                    <p class="text-xs text-stone-500 dark:text-stone-400">
+                        Live Estimate: <span class="font-mono font-semibold text-emerald-800 dark:text-emerald-400" x-text="formatPrice(editTemplateEstimatedTotal)"></span>
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    @click="closeEditTemplateModal()"
+                    :disabled="savingTemplateEdit"
+                    class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-200/60 dark:hover:bg-stone-800 text-lg leading-none cursor-pointer disabled:opacity-50"
+                    aria-label="Close edit saved list modal"
+                >&times;</button>
+            </div>
+
+            <form @submit.prevent="saveEditedTemplate()" class="flex-1 flex flex-col overflow-hidden">
+                <div class="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1">
+                    <div>
+                        <label for="edit-tpl-name" class="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">List Name</label>
+                        <input
+                            id="edit-tpl-name"
+                            type="text"
+                            maxlength="120"
+                            required
+                            x-model="editTemplateName"
+                            class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                        >
+                    </div>
+
+                    <div>
+                        <label for="edit-tpl-notes" class="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">
+                            Default Delivery Notes <span class="font-normal text-stone-400 dark:text-stone-500">(optional)</span>
+                        </label>
+                        <textarea
+                            id="edit-tpl-notes"
+                            rows="2"
+                            maxlength="1000"
+                            x-model="editTemplateNotes"
+                            placeholder="Optional default notes applied when loading this list"
+                            class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                        ></textarea>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                                Items (<span x-text="editTemplateItems.length"></span>)
+                            </span>
+                        </div>
+                        <div class="space-y-2">
+                            <template x-for="item in editTemplateItems" :key="item.product_id">
+                                <div class="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                    <div class="min-w-0">
+                                        <p class="text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100 truncate" x-text="item.description"></p>
+                                        <p class="text-[11px] text-stone-500 dark:text-stone-400">
+                                            <span x-text="formatPrice(item.unit_price)"></span> / <span x-text="item.unit_name"></span>
+                                            <span x-show="!item.is_active" class="text-red-600 dark:text-red-400 font-semibold"> · Inactive</span>
+                                        </p>
+                                    </div>
+
+                                    <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                                        <div class="inline-flex items-center gap-1.5">
+                                            <button
+                                                type="button"
+                                                @click="decrementEditTemplateItem(item.product_id)"
+                                                class="w-7 h-7 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 font-bold text-xs cursor-pointer"
+                                                aria-label="Decrease quantity"
+                                            >&minus;</button>
+                                            <span class="text-xs font-mono font-semibold text-stone-900 dark:text-stone-100 min-w-16 text-center" x-text="formatEditableItemQty(item)"></span>
+                                            <button
+                                                type="button"
+                                                @click="incrementEditTemplateItem(item.product_id)"
+                                                class="w-7 h-7 rounded-md bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
+                                                aria-label="Increase quantity"
+                                            >+</button>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            @click="removeEditTemplateItem(item.product_id)"
+                                            :disabled="editTemplateItems.length <= 1"
+                                            class="text-xs font-medium text-stone-500 dark:text-stone-400 hover:text-red-600 dark:hover:text-red-400 disabled:opacity-40 disabled:cursor-not-allowed px-1.5 py-1 cursor-pointer"
+                                        >
+                                            Remove
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <p
+                        x-show="editTemplateError"
+                        x-text="editTemplateError"
+                        class="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/80 rounded-lg px-3 py-2"
+                    ></p>
+                </div>
+
+                <div class="px-4 sm:px-6 py-3.5 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950/60 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 shrink-0">
+                    <button
+                        type="button"
+                        @click="closeEditTemplateModal()"
+                        :disabled="savingTemplateEdit"
+                        class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="savingTemplateEdit"
+                        class="rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-4 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        <span x-text="savingTemplateEdit ? 'Saving...' : 'Save Changes'"></span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Delete Saved List Confirmation Modal -->
+    <div
+        x-show="deleteTemplateModalOpen"
+        x-cloak
+        role="dialog"
+        aria-modal="true"
+        aria-label="Delete Saved List"
+        class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-900/65 dark:bg-black/80"
+        @keydown.escape.window="deleteTemplateModalOpen && closeDeleteTemplateModal()"
+    >
+        <div
+            @click.away="closeDeleteTemplateModal()"
+            class="bg-white dark:bg-stone-900 rounded-2xl shadow-xl border border-stone-200 dark:border-stone-800 max-w-md w-full overflow-hidden"
+        >
+            <div class="px-5 py-4 border-b border-stone-200 dark:border-stone-800 bg-red-50/70 dark:bg-red-950/40 flex items-center justify-between gap-2">
+                <h3 class="text-base font-bold text-red-900 dark:text-red-200">Delete Saved List</h3>
+                <button
+                    type="button"
+                    @click="closeDeleteTemplateModal()"
+                    :disabled="deletingTemplateBusy"
+                    class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-200/60 dark:hover:bg-stone-800 text-lg leading-none cursor-pointer disabled:opacity-50"
+                    aria-label="Close delete modal"
+                >&times;</button>
+            </div>
+
+            <div class="p-5 space-y-4">
+                <p class="text-sm text-stone-600 dark:text-stone-300">
+                    Are you sure you want to delete
+                    <strong class="text-stone-900 dark:text-stone-100" x-text="deletingTemplate ? deletingTemplate.name : ''"></strong>?
+                    This action cannot be undone.
+                </p>
+
+                <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2">
+                    <button
+                        type="button"
+                        @click="closeDeleteTemplateModal()"
+                        :disabled="deletingTemplateBusy"
+                        class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        Keep List
+                    </button>
+                    <button
+                        type="button"
+                        @click="confirmDeleteTemplate()"
+                        :disabled="deletingTemplateBusy"
+                        class="rounded-lg bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500 text-white px-4 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        <span x-text="deletingTemplateBusy ? 'Deleting...' : 'Delete List'"></span>
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 </div>

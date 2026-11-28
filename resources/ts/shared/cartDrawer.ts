@@ -2,7 +2,7 @@ import { apiRequest, formatCurrency, getBasePath } from './api.js';
 import type { AuthStore } from './authStore.js';
 import type { CartStore } from './cartStore.js';
 import type { ToastStore } from './toast.js';
-import type { CartItem, Order } from '../types/index.js';
+import type { CartItem, Order, OrderTemplate } from '../types/index.js';
 
 interface PlaceOrderPayload {
   message: string;
@@ -11,6 +11,11 @@ interface PlaceOrderPayload {
     customer_sent: boolean;
     supplier_sent: boolean;
   };
+}
+
+interface SaveTemplatePayload {
+  message: string;
+  template: OrderTemplate;
 }
 
 export interface CartCategoryGroup {
@@ -28,6 +33,11 @@ export interface CartDrawerComponent {
   checkoutError: string;
   brokenImages: Record<number, boolean>;
   collapsedCategories: Record<string, boolean>;
+  saveTemplateOpen: boolean;
+  templateName: string;
+  savingTemplate: boolean;
+  saveTemplateError: string;
+  init(): void;
   get groupedItems(): CartCategoryGroup[];
   get allSectionsCollapsed(): boolean;
   get allSectionsExpanded(): boolean;
@@ -40,6 +50,9 @@ export interface CartDrawerComponent {
   productImageUrl(imagePath: string | null | undefined): string;
   markImageBroken(productId: number): void;
   formatPrice(amount: number): string;
+  openSaveTemplateForm(): void;
+  closeSaveTemplateForm(): void;
+  saveCartAsTemplate(): Promise<void>;
   submitOrder(): Promise<void>;
   loginUrl(): string;
   storefrontUrl(): string;
@@ -52,6 +65,19 @@ export function cartDrawer(): CartDrawerComponent {
     checkoutError: '',
     brokenImages: {},
     collapsedCategories: {},
+    saveTemplateOpen: false,
+    templateName: '',
+    savingTemplate: false,
+    saveTemplateError: '',
+
+    init(): void {
+      window.addEventListener('cart:set-notes', (event: Event) => {
+        const custom = event as CustomEvent<{ notes?: string | null }>;
+        if (custom.detail && typeof custom.detail.notes === 'string') {
+          this.orderNotes = custom.detail.notes;
+        }
+      });
+    },
 
     get groupedItems(): CartCategoryGroup[] {
       const cart = window.Alpine.store('cart') as CartStore;
@@ -148,6 +174,79 @@ export function cartDrawer(): CartDrawerComponent {
       const cart = window.Alpine.store('cart') as CartStore;
       cart.clear();
       this.collapsedCategories = {};
+      this.closeSaveTemplateForm();
+    },
+
+    openSaveTemplateForm(): void {
+      this.saveTemplateError = '';
+      this.templateName = '';
+      this.saveTemplateOpen = true;
+    },
+
+    closeSaveTemplateForm(): void {
+      if (this.savingTemplate) {
+        return;
+      }
+      this.saveTemplateOpen = false;
+      this.templateName = '';
+      this.saveTemplateError = '';
+    },
+
+    async saveCartAsTemplate(): Promise<void> {
+      const auth = window.Alpine.store('auth') as AuthStore;
+      const cart = window.Alpine.store('cart') as CartStore;
+      const toast = window.Alpine.store('toast') as ToastStore;
+
+      this.saveTemplateError = '';
+
+      if (!auth.user || auth.user.role === 'supplier') {
+        this.saveTemplateError = 'Sign in as a customer or company account to save templates.';
+        return;
+      }
+
+      if (cart.items.length === 0) {
+        this.saveTemplateError = 'Add at least one item to your cart before saving.';
+        return;
+      }
+
+      const trimmedName = this.templateName.trim();
+      if (trimmedName === '') {
+        this.saveTemplateError = 'Please enter a name for this saved list.';
+        return;
+      }
+
+      this.savingTemplate = true;
+      try {
+        const res = await apiRequest<SaveTemplatePayload>('/customer/templates', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: trimmedName,
+            default_notes: this.orderNotes.trim() || null,
+            items: cart.toOrderItems(),
+          }),
+        });
+
+        if (!res.success || !res.data?.template) {
+          this.saveTemplateError = res.message ?? 'Could not save list.';
+          return;
+        }
+
+        const saved = res.data.template;
+        this.saveTemplateOpen = false;
+        this.templateName = '';
+        this.saveTemplateError = '';
+        toast.push(`Saved list "${saved.name}" created!`, 'success');
+
+        window.dispatchEvent(
+          new CustomEvent<{ template: OrderTemplate }>('template:saved', {
+            detail: { template: saved },
+          })
+        );
+      } catch {
+        this.saveTemplateError = 'Network error while saving list.';
+      } finally {
+        this.savingTemplate = false;
+      }
     },
 
     incrementCartItem(productId: number): void {
