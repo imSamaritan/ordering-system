@@ -332,6 +332,74 @@ export interface OrderTemplateLoadPayload {
   };
 }
 
+export type OrderSortBy = 'ordered_at' | 'total_amount' | 'status';
+
+export type OrderSortDir = 'asc' | 'desc';
+
+export interface OrdersPagination {
+  page: number;
+  per_page: number;
+  total: number;
+  total_pages: number;
+  paginated: boolean;
+}
+
+export type AnalyticsTimeframe = '6m' | '12m' | 'all';
+
+export interface AnalyticsTotals {
+  total_spend: number;
+  delivered_spend: number;
+  open_spend: number;
+  order_count: number;
+  average_order_value: number;
+}
+
+export interface AnalyticsMonthlyPoint {
+  month: string;
+  label: string;
+  delivered_spend: number;
+  open_spend: number;
+  total_spend: number;
+  order_count: number;
+}
+
+export interface AnalyticsCategoryBreakdown {
+  category_id: number;
+  category_name: string;
+  category_slug: string;
+  total_spend: number;
+  total_quantity: number;
+  order_count: number;
+  share_percent: number;
+}
+
+export interface AnalyticsTopProduct {
+  product_id: number;
+  description: string;
+  unit_name: string;
+  total_quantity: number;
+  total_spend: number;
+  order_count: number;
+  current_unit_price: number | null;
+  stock_quantity: number;
+  image_path: string | null;
+  is_active: boolean;
+  allow_decimal: boolean;
+  step_size: number;
+  category_id: number | null;
+  category_slug: string | null;
+  category_name: string | null;
+  can_add_to_cart: boolean;
+}
+
+export interface CustomerAnalyticsPayload {
+  timeframe: AnalyticsTimeframe;
+  totals: AnalyticsTotals;
+  monthly_trend: AnalyticsMonthlyPoint[];
+  category_breakdown: AnalyticsCategoryBreakdown[];
+  top_products: AnalyticsTopProduct[];
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;

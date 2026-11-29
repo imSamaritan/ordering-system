@@ -34,7 +34,27 @@ $base = $basePath ?? '';
                 rel="noopener"
                 class="inline-flex items-center justify-center gap-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 px-3.5 py-2.5 sm:py-2 text-sm font-medium shadow-sm transition-colors"
             >
-                <span>Export Selected (<span x-text="selectedCount"></span>)</span>
+                <span>PDF Selected (<span x-text="selectedCount"></span>)</span>
+            </a>
+
+            <a
+                :href="statementCsvUrl('summary', 'filtered')"
+                data-export-csv="summary"
+                class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 px-3.5 py-2.5 sm:py-2 text-sm font-medium shadow-sm transition-colors"
+            >
+                <svg class="w-4 h-4 shrink-0 text-emerald-700 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>Export CSV</span>
+            </a>
+
+            <a
+                :href="statementCsvUrl('items', 'filtered')"
+                data-export-csv="items"
+                class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 px-3.5 py-2.5 sm:py-2 text-sm font-medium shadow-sm transition-colors"
+                title="Download line-item CSV breakdown for active filters"
+            >
+                <span>CSV (Line Items)</span>
             </a>
 
             <a
@@ -65,7 +85,7 @@ $base = $basePath ?? '';
                 :class="activeTab === 'orders'
                     ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-300'
                     : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400'"
-                x-text="orders.length"
+                x-text="pagination.total"
             ></span>
         </button>
 
@@ -88,6 +108,20 @@ $base = $basePath ?? '';
                     : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400'"
                 x-text="templates.length"
             ></span>
+        </button>
+
+        <button
+            type="button"
+            role="tab"
+            :aria-selected="(activeTab === 'insights').toString()"
+            @click="setTab('insights')"
+            data-dashboard-tab="insights"
+            :class="activeTab === 'insights'
+                ? 'border-emerald-700 dark:border-emerald-400 text-emerald-900 dark:text-emerald-300'
+                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'"
+            class="inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer"
+        >
+            <span>Insights</span>
         </button>
     </div>
 
@@ -133,9 +167,26 @@ $base = $basePath ?? '';
     <!-- Filters Form -->
     <form
         @submit.prevent="applyFilters()"
-        class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs"
+        class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs space-y-4"
     >
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+        <!-- Quick Date Presets -->
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-stone-500 dark:text-stone-400 mr-1">Quick Range:</span>
+            <template x-for="preset in datePresets" :key="preset.id">
+                <button
+                    type="button"
+                    @click="applyDatePreset(preset.id)"
+                    :data-date-preset="preset.id"
+                    :class="activeDatePreset === preset.id
+                        ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-600 dark:border-emerald-600'
+                        : 'bg-stone-50 dark:bg-stone-950 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'"
+                    class="rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer"
+                    x-text="preset.label"
+                ></button>
+            </template>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end">
             <div>
                 <label for="filter-date-from" class="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">Date From</label>
                 <input
@@ -174,6 +225,17 @@ $base = $basePath ?? '';
                     type="text"
                     x-model="poNumberFilter"
                     placeholder="e.g. PO-2026-"
+                    class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                >
+            </div>
+
+            <div>
+                <label for="filter-product-search" class="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">Product Item</label>
+                <input
+                    id="filter-product-search"
+                    type="text"
+                    x-model="productSearchFilter"
+                    placeholder="e.g. Apples, Basil"
                     class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
                 >
             </div>
@@ -221,13 +283,36 @@ $base = $basePath ?? '';
 
     <!-- Orders Table / Mobile Cards -->
     <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-xs overflow-hidden">
-        <div class="px-4 sm:px-5 py-3.5 border-b border-stone-200 dark:border-stone-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 bg-stone-50/70 dark:bg-stone-900/80">
-            <h2 class="text-sm font-semibold text-stone-800 dark:text-stone-200">
-                Order Invoices (<span x-text="orders.length"></span>)
-            </h2>
-            <span class="text-xs text-stone-500 dark:text-stone-400">
-                Check or uncheck invoices to update Total Spend
-            </span>
+        <div class="px-4 sm:px-5 py-3.5 border-b border-stone-200 dark:border-stone-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-stone-50/70 dark:bg-stone-900/80">
+            <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <h2 class="text-sm font-semibold text-stone-800 dark:text-stone-200">
+                    Order Invoices (<span x-text="pagination.total"></span>)
+                </h2>
+                <span x-show="pagination.total > 0" class="text-xs text-stone-500 dark:text-stone-400">
+                    Showing <span x-text="pageStartIndex"></span>&ndash;<span x-text="pageEndIndex"></span> of <span x-text="pagination.total"></span>
+                </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="md:hidden flex items-center gap-1.5">
+                    <label for="mobile-order-sort" class="text-xs font-medium text-stone-500 dark:text-stone-400">Sort:</label>
+                    <select
+                        id="mobile-order-sort"
+                        :value="mobileSortValue"
+                        @change="setMobileSort($event.target.value)"
+                        class="rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-2 py-1 text-xs text-stone-800 dark:text-stone-200 outline-none"
+                    >
+                        <option value="ordered_at:desc">Newest First</option>
+                        <option value="ordered_at:asc">Oldest First</option>
+                        <option value="total_amount:desc">Highest Total</option>
+                        <option value="total_amount:asc">Lowest Total</option>
+                        <option value="status:asc">Status (A&ndash;Z)</option>
+                        <option value="status:desc">Status (Z&ndash;A)</option>
+                    </select>
+                </div>
+                <span class="hidden sm:inline text-xs text-stone-500 dark:text-stone-400">
+                    Check or uncheck invoices to update Total Spend
+                </span>
+            </div>
         </div>
 
         <!-- Loading state -->
@@ -333,10 +418,40 @@ $base = $basePath ?? '';
                                 >
                             </th>
                             <th scope="col" class="px-4 py-3 text-left font-semibold">Order #</th>
-                            <th scope="col" class="px-4 py-3 text-left font-semibold">Ordered Date</th>
-                            <th scope="col" class="px-4 py-3 text-left font-semibold">Status</th>
+                            <th scope="col" class="px-4 py-3 text-left font-semibold">
+                                <button
+                                    type="button"
+                                    @click="toggleSort('ordered_at')"
+                                    data-sort-col="ordered_at"
+                                    class="inline-flex items-center gap-1 uppercase tracking-wider hover:text-stone-900 dark:hover:text-stone-100 transition-colors cursor-pointer"
+                                >
+                                    <span>Ordered Date</span>
+                                    <span x-show="sortBy === 'ordered_at'" x-text="sortDir === 'asc' ? '↑' : '↓'" class="text-emerald-700 dark:text-emerald-400"></span>
+                                </button>
+                            </th>
+                            <th scope="col" class="px-4 py-3 text-left font-semibold">
+                                <button
+                                    type="button"
+                                    @click="toggleSort('status')"
+                                    data-sort-col="status"
+                                    class="inline-flex items-center gap-1 uppercase tracking-wider hover:text-stone-900 dark:hover:text-stone-100 transition-colors cursor-pointer"
+                                >
+                                    <span>Status</span>
+                                    <span x-show="sortBy === 'status'" x-text="sortDir === 'asc' ? '↑' : '↓'" class="text-emerald-700 dark:text-emerald-400"></span>
+                                </button>
+                            </th>
                             <th scope="col" class="px-4 py-3 text-right font-semibold">Items</th>
-                            <th scope="col" class="px-4 py-3 text-right font-semibold">Total</th>
+                            <th scope="col" class="px-4 py-3 text-right font-semibold">
+                                <button
+                                    type="button"
+                                    @click="toggleSort('total_amount')"
+                                    data-sort-col="total_amount"
+                                    class="inline-flex items-center justify-end gap-1 uppercase tracking-wider hover:text-stone-900 dark:hover:text-stone-100 transition-colors cursor-pointer ml-auto"
+                                >
+                                    <span>Total</span>
+                                    <span x-show="sortBy === 'total_amount'" x-text="sortDir === 'asc' ? '↑' : '↓'" class="text-emerald-700 dark:text-emerald-400"></span>
+                                </button>
+                            </th>
                             <th scope="col" class="px-4 py-3 text-right font-semibold">Actions</th>
                         </tr>
                     </thead>
@@ -397,7 +512,277 @@ $base = $basePath ?? '';
                 </table>
             </div>
         </template>
+
+        <!-- Pagination Footer -->
+        <template x-if="!loading && pagination.total_pages > 1">
+            <div class="px-4 sm:px-5 py-3 border-t border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-900/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5" data-orders-pagination="true">
+                <div class="text-xs text-stone-600 dark:text-stone-400">
+                    Page <strong class="text-stone-900 dark:text-stone-100" x-text="pagination.page"></strong>
+                    of <strong class="text-stone-900 dark:text-stone-100" x-text="pagination.total_pages"></strong>
+                    (<span x-text="pagination.total"></span> total invoices)
+                </div>
+                <div class="flex items-center gap-2">
+                    <button
+                        type="button"
+                        @click="goToPage(pagination.page - 1)"
+                        :disabled="pagination.page <= 1"
+                        class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        Previous
+                    </button>
+                    <button
+                        type="button"
+                        @click="goToPage(pagination.page + 1)"
+                        :disabled="pagination.page >= pagination.total_pages"
+                        class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        Next
+                    </button>
+                </div>
+            </div>
+        </template>
     </div>
+    </div>
+
+    <!-- Insights Tab Panel -->
+    <div x-show="activeTab === 'insights'" x-cloak class="space-y-5 sm:space-y-6" data-insights-panel="true">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h2 class="text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100">Spend Insights &amp; Top Produce</h2>
+                <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400">
+                    Active spend excludes declined and cancelled orders. Click any top product to add it straight to your cart.
+                </p>
+            </div>
+            <div class="inline-flex items-center rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-1 self-start sm:self-auto" role="group" aria-label="Analytics timeframe">
+                <button
+                    type="button"
+                    @click="setAnalyticsTimeframe('6m')"
+                    data-analytics-timeframe="6m"
+                    :class="analyticsTimeframe === '6m'
+                        ? 'bg-emerald-700 text-white dark:bg-emerald-600'
+                        : 'text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'"
+                    class="rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                    Last 6 Months
+                </button>
+                <button
+                    type="button"
+                    @click="setAnalyticsTimeframe('12m')"
+                    data-analytics-timeframe="12m"
+                    :class="analyticsTimeframe === '12m'
+                        ? 'bg-emerald-700 text-white dark:bg-emerald-600'
+                        : 'text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'"
+                    class="rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                    Last 12 Months
+                </button>
+                <button
+                    type="button"
+                    @click="setAnalyticsTimeframe('all')"
+                    data-analytics-timeframe="all"
+                    :class="analyticsTimeframe === 'all'
+                        ? 'bg-emerald-700 text-white dark:bg-emerald-600'
+                        : 'text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'"
+                    class="rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                    All Time
+                </button>
+            </div>
+        </div>
+
+        <template x-if="analyticsLoading">
+            <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-10 text-center text-sm text-stone-500 dark:text-stone-400">
+                Loading your spend analytics...
+            </div>
+        </template>
+
+        <template x-if="!analyticsLoading && analyticsError !== ''">
+            <div class="rounded-xl border border-red-200 dark:border-red-900/80 bg-red-50 dark:bg-red-950/60 px-4 py-3 text-sm text-red-800 dark:text-red-300" x-text="analyticsError"></div>
+        </template>
+
+        <template x-if="!analyticsLoading && analyticsError === '' && analytics !== null">
+            <div class="space-y-5 sm:space-y-6">
+                <!-- Analytics KPI Row -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/40 p-4 sm:p-5 shadow-xs">
+                        <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">Active Spend</div>
+                        <div class="mt-1.5 text-lg sm:text-2xl font-bold text-emerald-950 dark:text-emerald-100 truncate" x-text="formatPrice(analytics.totals.total_spend)"></div>
+                        <div class="mt-1 text-[11px] sm:text-xs text-emerald-700 dark:text-emerald-400">
+                            <span x-text="analytics.totals.order_count"></span> active order(s)
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
+                        <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Delivered Spend</div>
+                        <div class="mt-1.5 text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100 truncate" x-text="formatPrice(analytics.totals.delivered_spend)"></div>
+                        <div class="mt-1 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400">Completed orders</div>
+                    </div>
+
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
+                        <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Open Pipeline</div>
+                        <div class="mt-1.5 text-lg sm:text-2xl font-bold text-amber-700 dark:text-amber-400 truncate" x-text="formatPrice(analytics.totals.open_spend)"></div>
+                        <div class="mt-1 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400">Pending, received &amp; packing</div>
+                    </div>
+
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
+                        <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Avg Order Value</div>
+                        <div class="mt-1.5 text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100 truncate" x-text="formatPrice(analytics.totals.average_order_value)"></div>
+                        <div class="mt-1 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400">Per active order</div>
+                    </div>
+                </div>
+
+                <!-- Charts Grid -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <!-- Monthly Spend Trend -->
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">Monthly Spend Trend</h3>
+                            <div class="flex items-center gap-3 text-[11px] text-stone-600 dark:text-stone-400">
+                                <span class="inline-flex items-center gap-1.5">
+                                    <span class="w-2.5 h-2.5 rounded-xs bg-emerald-600 dark:bg-emerald-500"></span>
+                                    Delivered
+                                </span>
+                                <span class="inline-flex items-center gap-1.5">
+                                    <span class="w-2.5 h-2.5 rounded-xs bg-amber-400 dark:bg-amber-500"></span>
+                                    Open
+                                </span>
+                            </div>
+                        </div>
+
+                        <template x-if="analytics.monthly_trend.length === 0">
+                            <p class="text-xs text-stone-500 dark:text-stone-400 py-6 text-center">No active orders in this timeframe yet.</p>
+                        </template>
+
+                        <template x-if="analytics.monthly_trend.length > 0">
+                            <div class="space-y-3">
+                                <template x-for="point in analytics.monthly_trend" :key="point.month">
+                                    <div class="space-y-1">
+                                        <div class="flex items-center justify-between text-xs">
+                                            <span class="font-semibold text-stone-700 dark:text-stone-300" x-text="point.label"></span>
+                                            <span class="font-mono font-semibold text-stone-900 dark:text-stone-100">
+                                                <span x-text="formatPrice(point.total_spend)"></span>
+                                                <span class="text-[11px] font-sans font-normal text-stone-500 dark:text-stone-400" x-text="' (' + point.order_count + ')'"></span>
+                                            </span>
+                                        </div>
+                                        <div class="w-full h-3 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden flex">
+                                            <div
+                                                class="h-full bg-emerald-600 dark:bg-emerald-500 transition-all duration-300"
+                                                :style="{ width: monthlyBarWidth(point.delivered_spend) }"
+                                                :title="'Delivered: ' + formatPrice(point.delivered_spend)"
+                                            ></div>
+                                            <div
+                                                class="h-full bg-amber-400 dark:bg-amber-500 transition-all duration-300"
+                                                :style="{ width: monthlyBarWidth(point.open_spend) }"
+                                                :title="'Open: ' + formatPrice(point.open_spend)"
+                                            ></div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+
+                    <!-- Category Spend Breakdown -->
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">Category Spend Breakdown</h3>
+                            <span class="text-[11px] text-stone-500 dark:text-stone-400">Share of active spend</span>
+                        </div>
+
+                        <template x-if="analytics.category_breakdown.length === 0">
+                            <p class="text-xs text-stone-500 dark:text-stone-400 py-6 text-center">No category spend recorded in this timeframe.</p>
+                        </template>
+
+                        <template x-if="analytics.category_breakdown.length > 0">
+                            <div class="space-y-3.5">
+                                <template x-for="cat in analytics.category_breakdown" :key="cat.category_slug">
+                                    <div class="space-y-1">
+                                        <div class="flex items-center justify-between gap-2 text-xs">
+                                            <span class="font-semibold text-stone-800 dark:text-stone-200" x-text="cat.category_name"></span>
+                                            <span class="font-mono font-semibold text-stone-900 dark:text-stone-100">
+                                                <span x-text="formatPrice(cat.total_spend)"></span>
+                                                <span class="text-[11px] font-sans font-normal text-stone-500 dark:text-stone-400" x-text="' (' + cat.share_percent.toFixed(1) + '%)'"></span>
+                                            </span>
+                                        </div>
+                                        <div class="w-full h-2.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
+                                            <div
+                                                class="h-full rounded-full bg-emerald-600 dark:bg-emerald-500 transition-all duration-300"
+                                                :style="{ width: categoryBarWidth(cat.share_percent) }"
+                                            ></div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Top 5 Most-Ordered Products -->
+                <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-xs overflow-hidden">
+                    <div class="px-4 sm:px-5 py-3.5 border-b border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-900/80 flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">Top 5 Most-Ordered Produce Items</h3>
+                        <span class="text-xs text-stone-500 dark:text-stone-400">Ranked by total ZAR spend</span>
+                    </div>
+
+                    <template x-if="analytics.top_products.length === 0">
+                        <div class="p-8 text-center text-xs text-stone-500 dark:text-stone-400">
+                            Place an order to see your most-ordered produce items here.
+                        </div>
+                    </template>
+
+                    <template x-if="analytics.top_products.length > 0">
+                        <div class="divide-y divide-stone-100 dark:divide-stone-800">
+                            <template x-for="(item, idx) in analytics.top_products" :key="item.product_id">
+                                <div class="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-stone-50/70 dark:hover:bg-stone-800/40 transition-colors">
+                                    <div class="flex items-center gap-3 min-w-0">
+                                        <span class="w-6 text-center text-xs font-bold text-stone-400 dark:text-stone-500 shrink-0" x-text="'#' + (idx + 1)"></span>
+                                        <div class="w-11 h-11 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 overflow-hidden shrink-0 flex items-center justify-center">
+                                            <template x-if="item.image_path">
+                                                <img
+                                                    :src="resolveProductImage(item.image_path)"
+                                                    :alt="item.description"
+                                                    class="w-full h-full object-cover"
+                                                    loading="lazy"
+                                                >
+                                            </template>
+                                            <template x-if="!item.image_path">
+                                                <span class="text-[10px] font-bold text-stone-400 dark:text-stone-500">IMG</span>
+                                            </template>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div class="text-sm font-semibold text-stone-900 dark:text-stone-100 truncate" x-text="item.description"></div>
+                                            <div class="text-xs text-stone-500 dark:text-stone-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                                                <span x-text="formatAnalyticsQty(item) + ' total'"></span>
+                                                <span>&middot;</span>
+                                                <span x-text="item.order_count + ' order(s)'"></span>
+                                                <template x-if="item.current_unit_price !== null">
+                                                    <span>&middot; <span class="font-mono" x-text="formatPrice(item.current_unit_price) + '/' + item.unit_name"></span></span>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-9 sm:pl-0">
+                                        <div class="text-right">
+                                            <div class="text-sm font-bold font-mono text-stone-900 dark:text-stone-100" x-text="formatPrice(item.total_spend)"></div>
+                                            <div class="text-[11px] text-stone-500 dark:text-stone-400">Total spend</div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            @click="addTopProductToCart(item)"
+                                            :disabled="!item.can_add_to_cart"
+                                            class="inline-flex items-center justify-center rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            <span x-text="item.can_add_to_cart ? '+ Add to Cart' : 'Unavailable'"></span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </template>
     </div>
 
     <!-- Saved Lists Tab Panel -->

@@ -1,11 +1,25 @@
 import { apiRequest, formatCurrency, getBasePath } from '../shared/api.js';
+import {
+  computeBarWidthPercent,
+  computeDatePresetRange,
+  DATE_PRESET_OPTIONS,
+  detectActiveDatePreset,
+  type DatePresetId,
+  type DatePresetOption,
+} from '../shared/datePresets.js';
 import { buildOrderProgress, getLocalTodayDateString } from '../shared/orderProgress.js';
 import type {
+  AnalyticsTimeframe,
+  AnalyticsTopProduct,
   CartItem,
+  CustomerAnalyticsPayload,
   CustomerOrdersSummary,
   Order,
   OrderItem,
   OrderProgressSummary,
+  OrderSortBy,
+  OrderSortDir,
+  OrdersPagination,
   OrderTemplate,
   OrderTemplateItem,
   OrderTemplateLoadItem,
@@ -17,6 +31,7 @@ import type {
 interface CustomerOrdersPayload {
   orders: Order[];
   summary: CustomerOrdersSummary;
+  pagination?: OrdersPagination;
 }
 
 interface CustomerOrderDetailPayload {
@@ -62,10 +77,21 @@ const EMPTY_SUMMARY: CustomerOrdersSummary = {
   in_progress_count: 0,
 };
 
+const EMPTY_PAGINATION: OrdersPagination = {
+  page: 1,
+  per_page: 15,
+  total: 0,
+  total_pages: 0,
+  paginated: true,
+};
+
 export interface CustomerDashboardComponent {
-  activeTab: 'orders' | 'templates';
+  activeTab: 'orders' | 'templates' | 'insights';
   orders: Order[];
   summary: CustomerOrdersSummary;
+  pagination: OrdersPagination;
+  currentPage: number;
+  perPage: number;
   selectedOrderIds: number[];
   loading: boolean;
   loadError: string;
@@ -73,7 +99,15 @@ export interface CustomerDashboardComponent {
   dateTo: string;
   orderNumberFilter: string;
   poNumberFilter: string;
+  productSearchFilter: string;
   statusFilter: string;
+  sortBy: OrderSortBy;
+  sortDir: OrderSortDir;
+  datePresets: readonly DatePresetOption[];
+  analytics: CustomerAnalyticsPayload | null;
+  analyticsTimeframe: AnalyticsTimeframe;
+  analyticsLoading: boolean;
+  analyticsError: string;
   detailModalOpen: boolean;
   detailLoading: boolean;
   detailError: string;
@@ -109,11 +143,27 @@ export interface CustomerDashboardComponent {
   deletingTemplate: OrderTemplate | null;
   deletingTemplateBusy: boolean;
   init(): Promise<void>;
-  setTab(tab: 'orders' | 'templates'): void;
+  setTab(tab: 'orders' | 'templates' | 'insights'): void;
   loadOrders(): Promise<void>;
   loadTemplates(): Promise<void>;
+  loadAnalytics(timeframe?: AnalyticsTimeframe): Promise<void>;
+  setAnalyticsTimeframe(timeframe: AnalyticsTimeframe): Promise<void>;
   applyFilters(): Promise<void>;
   resetFilters(): Promise<void>;
+  applyDatePreset(preset: DatePresetId): Promise<void>;
+  get activeDatePreset(): DatePresetId | null;
+  toggleSort(column: OrderSortBy): Promise<void>;
+  get mobileSortValue(): string;
+  setMobileSort(value: string): Promise<void>;
+  goToPage(page: number): Promise<void>;
+  get pageStartIndex(): number;
+  get pageEndIndex(): number;
+  get maxMonthlySpend(): number;
+  monthlyBarWidth(amount: number): string;
+  categoryBarWidth(sharePercent: number): string;
+  addTopProductToCart(item: AnalyticsTopProduct): void;
+  resolveProductImage(path: string | null): string;
+  formatAnalyticsQty(item: AnalyticsTopProduct): string;
   isSelected(orderId: number): boolean;
   toggleSelection(orderId: number): void;
   get allSelected(): boolean;
@@ -154,6 +204,7 @@ export interface CustomerDashboardComponent {
   cancelReorderChoice(): void;
   applyReorder(preview: ReorderPreviewPayload, mode: 'merge' | 'replace'): void;
   statementPdfUrl(mode: 'statement' | 'selected' | 'single', singleOrderId?: number): string;
+  statementCsvUrl(detail: 'summary' | 'items', scope: 'filtered' | 'selected'): string;
   formatPrice(amount: number): string;
   formatQty(item: OrderItem): string;
   statusLabel(status: string): string;
@@ -165,6 +216,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     activeTab: 'orders',
     orders: [],
     summary: { ...EMPTY_SUMMARY },
+    pagination: { ...EMPTY_PAGINATION },
+    currentPage: 1,
+    perPage: 15,
     selectedOrderIds: [],
     loading: true,
     loadError: '',
@@ -172,7 +226,15 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     dateTo: '',
     orderNumberFilter: '',
     poNumberFilter: '',
+    productSearchFilter: '',
     statusFilter: 'all',
+    sortBy: 'ordered_at',
+    sortDir: 'desc',
+    datePresets: DATE_PRESET_OPTIONS,
+    analytics: null,
+    analyticsTimeframe: '6m',
+    analyticsLoading: false,
+    analyticsError: '',
     detailModalOpen: false,
     detailLoading: false,
     detailError: '',
@@ -211,6 +273,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     async init(): Promise<void> {
       window.addEventListener('order:placed', () => {
         void this.loadOrders();
+        if (this.analytics !== null || this.activeTab === 'insights') {
+          void this.loadAnalytics();
+        }
       });
       window.addEventListener('template:saved', () => {
         void this.loadTemplates();
@@ -218,11 +283,44 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       await Promise.all([this.loadOrders(), this.loadTemplates()]);
     },
 
-    setTab(tab: 'orders' | 'templates'): void {
+    setTab(tab: 'orders' | 'templates' | 'insights'): void {
       this.activeTab = tab;
       if (tab === 'templates') {
         void this.loadTemplates();
+      } else if (tab === 'insights' && this.analytics === null && !this.analyticsLoading) {
+        void this.loadAnalytics();
       }
+    },
+
+    async loadAnalytics(timeframe?: AnalyticsTimeframe): Promise<void> {
+      const targetTimeframe = timeframe ?? this.analyticsTimeframe;
+      this.analyticsTimeframe = targetTimeframe;
+      this.analyticsLoading = true;
+      this.analyticsError = '';
+
+      try {
+        const res = await apiRequest<CustomerAnalyticsPayload>(
+          `/customer/analytics?timeframe=${encodeURIComponent(targetTimeframe)}`
+        );
+        if (!res.success || !res.data) {
+          this.analyticsError = res.message ?? 'Unable to load spend analytics.';
+          this.analytics = null;
+          return;
+        }
+        this.analytics = res.data;
+      } catch {
+        this.analyticsError = 'Network error while loading spend analytics.';
+        this.analytics = null;
+      } finally {
+        this.analyticsLoading = false;
+      }
+    },
+
+    async setAnalyticsTimeframe(timeframe: AnalyticsTimeframe): Promise<void> {
+      if (this.analyticsTimeframe === timeframe && this.analytics !== null) {
+        return;
+      }
+      await this.loadAnalytics(timeframe);
     },
 
     async loadTemplates(): Promise<void> {
@@ -261,9 +359,16 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       if (this.poNumberFilter.trim() !== '') {
         params.set('po_number', this.poNumberFilter.trim());
       }
+      if (this.productSearchFilter.trim() !== '') {
+        params.set('product_search', this.productSearchFilter.trim());
+      }
       if (this.statusFilter !== '' && this.statusFilter !== 'all') {
         params.set('status', this.statusFilter);
       }
+      params.set('sort_by', this.sortBy);
+      params.set('sort_dir', this.sortDir);
+      params.set('page', String(this.currentPage));
+      params.set('per_page', String(this.perPage));
 
       const qs = params.toString();
       const path = qs !== '' ? `/customer/orders?${qs}` : '/customer/orders';
@@ -274,14 +379,23 @@ export function customerDashboardPage(): CustomerDashboardComponent {
           this.loadError = res.message ?? 'Unable to load your orders.';
           this.orders = [];
           this.summary = { ...EMPTY_SUMMARY };
+          this.pagination = { ...EMPTY_PAGINATION, per_page: this.perPage };
           this.selectedOrderIds = [];
           return;
         }
 
         this.orders = res.data.orders;
         this.summary = res.data.summary;
-        // Default to selecting active/completed invoices; exclude declined and cancelled
-        // unless the user explicitly filtered for them (or manually selects their checkboxes).
+        this.pagination = res.data.pagination ?? {
+          page: 1,
+          per_page: this.orders.length,
+          total: this.orders.length,
+          total_pages: this.orders.length > 0 ? 1 : 0,
+          paginated: false,
+        };
+        this.currentPage = this.pagination.page;
+        // Default to selecting active/completed invoices on the current page; exclude declined and
+        // cancelled unless the user explicitly filtered for them (or manually selects checkboxes).
         const includeExcludedByDefault =
           this.statusFilter === 'declined' ||
           this.statusFilter === 'cancelled' ||
@@ -295,6 +409,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         this.loadError = 'Network error while loading your order history.';
         this.orders = [];
         this.summary = { ...EMPTY_SUMMARY };
+        this.pagination = { ...EMPTY_PAGINATION, per_page: this.perPage };
         this.selectedOrderIds = [];
       } finally {
         this.loading = false;
@@ -307,6 +422,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         toast.push('Start date cannot be later than end date.', 'error');
         return;
       }
+      this.currentPage = 1;
       await this.loadOrders();
     },
 
@@ -315,8 +431,158 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.dateTo = '';
       this.orderNumberFilter = '';
       this.poNumberFilter = '';
+      this.productSearchFilter = '';
       this.statusFilter = 'all';
+      this.sortBy = 'ordered_at';
+      this.sortDir = 'desc';
+      this.currentPage = 1;
       await this.loadOrders();
+    },
+
+    async applyDatePreset(preset: DatePresetId): Promise<void> {
+      const range = computeDatePresetRange(preset);
+      this.dateFrom = range.dateFrom;
+      this.dateTo = range.dateTo;
+      this.currentPage = 1;
+      await this.loadOrders();
+    },
+
+    get activeDatePreset(): DatePresetId | null {
+      return detectActiveDatePreset(this.dateFrom, this.dateTo);
+    },
+
+    async toggleSort(column: OrderSortBy): Promise<void> {
+      if (this.sortBy === column) {
+        this.sortDir = this.sortDir === 'desc' ? 'asc' : 'desc';
+      } else {
+        this.sortBy = column;
+        this.sortDir = column === 'status' ? 'asc' : 'desc';
+      }
+      this.currentPage = 1;
+      await this.loadOrders();
+    },
+
+    get mobileSortValue(): string {
+      return `${this.sortBy}:${this.sortDir}`;
+    },
+
+    async setMobileSort(value: string): Promise<void> {
+      const [col, dir] = value.split(':');
+      if (
+        (col === 'ordered_at' || col === 'total_amount' || col === 'status') &&
+        (dir === 'asc' || dir === 'desc')
+      ) {
+        this.sortBy = col;
+        this.sortDir = dir;
+        this.currentPage = 1;
+        await this.loadOrders();
+      }
+    },
+
+    async goToPage(page: number): Promise<void> {
+      if (page < 1 || (this.pagination.total_pages > 0 && page > this.pagination.total_pages)) {
+        return;
+      }
+      if (page === this.currentPage) {
+        return;
+      }
+      this.currentPage = page;
+      await this.loadOrders();
+    },
+
+    get pageStartIndex(): number {
+      if (this.pagination.total === 0 || this.orders.length === 0) {
+        return 0;
+      }
+      return (this.pagination.page - 1) * this.pagination.per_page + 1;
+    },
+
+    get pageEndIndex(): number {
+      if (this.pagination.total === 0 || this.orders.length === 0) {
+        return 0;
+      }
+      return Math.min(
+        this.pagination.total,
+        (this.pagination.page - 1) * this.pagination.per_page + this.orders.length
+      );
+    },
+
+    get maxMonthlySpend(): number {
+      if (!this.analytics || this.analytics.monthly_trend.length === 0) {
+        return 0;
+      }
+      let max = 0;
+      for (const point of this.analytics.monthly_trend) {
+        if (point.total_spend > max) {
+          max = point.total_spend;
+        }
+      }
+      return max;
+    },
+
+    monthlyBarWidth(amount: number): string {
+      return `${computeBarWidthPercent(amount, this.maxMonthlySpend)}%`;
+    },
+
+    categoryBarWidth(sharePercent: number): string {
+      const clamped = Math.min(100, Math.max(0, sharePercent));
+      return `${clamped}%`;
+    },
+
+    addTopProductToCart(item: AnalyticsTopProduct): void {
+      const toast = window.Alpine.store('toast');
+      if (!item.can_add_to_cart || item.current_unit_price === null) {
+        toast.push(`${item.description} is currently unavailable.`, 'info');
+        return;
+      }
+
+      const cart = window.Alpine.store('cart');
+      const added = cart.increment({
+        id: item.product_id,
+        category_id: item.category_id ?? 0,
+        category_slug: item.category_slug ?? 'uncategorized',
+        category_name: item.category_name ?? 'Other Items',
+        unit_id: 0,
+        unit_name: item.unit_name,
+        allow_decimal: item.allow_decimal,
+        step_size: item.step_size,
+        sku: `PROD-${item.product_id}`,
+        slug: `product-${item.product_id}`,
+        description: item.description,
+        image_path: item.image_path,
+        unit_price: item.current_unit_price,
+        stock_quantity: item.stock_quantity,
+        is_active: item.is_active,
+      });
+
+      if (!added) {
+        toast.push(
+          `Maximum available stock for ${item.description} is already in your cart.`,
+          'info'
+        );
+        return;
+      }
+
+      const stepLabel = item.allow_decimal ? `0.1 ${item.unit_name}` : `1 ${item.unit_name}`;
+      toast.push(`Added ${stepLabel} of ${item.description} to your cart.`, 'success');
+    },
+
+    resolveProductImage(path: string | null): string {
+      if (!path) {
+        return '';
+      }
+      if (/^https?:\/\//i.test(path)) {
+        return path;
+      }
+      const clean = path.startsWith('/') ? path : `/${path}`;
+      return `${getBasePath()}${clean}`;
+    },
+
+    formatAnalyticsQty(item: AnalyticsTopProduct): string {
+      if (item.allow_decimal || item.unit_name.toLowerCase() === 'kg') {
+        return `${item.total_quantity.toFixed(1)} ${item.unit_name}`;
+      }
+      return `${Math.round(item.total_quantity)} ${item.unit_name}`;
     },
 
     isSelected(orderId: number): boolean {
@@ -1009,10 +1275,47 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         if (this.poNumberFilter.trim() !== '') {
           params.set('po_number', this.poNumberFilter.trim());
         }
+        if (this.productSearchFilter.trim() !== '') {
+          params.set('product_search', this.productSearchFilter.trim());
+        }
       }
 
       const qs = params.toString();
       return qs !== '' ? `${base}?${qs}` : base;
+    },
+
+    statementCsvUrl(detail: 'summary' | 'items', scope: 'filtered' | 'selected'): string {
+      const base = `${getBasePath()}/api/v1/customer/reports/csv`;
+      const params = new URLSearchParams();
+      params.set('detail', detail);
+
+      if (scope === 'selected' && this.selectedOrderIds.length > 0) {
+        params.set('order_ids', this.selectedOrderIds.join(','));
+      } else {
+        if (this.dateFrom.trim() !== '') {
+          params.set('date_from', this.dateFrom.trim());
+        }
+        if (this.dateTo.trim() !== '') {
+          params.set('date_to', this.dateTo.trim());
+        }
+        if (this.orderNumberFilter.trim() !== '') {
+          params.set('order_number', this.orderNumberFilter.trim());
+        }
+        if (this.poNumberFilter.trim() !== '') {
+          params.set('po_number', this.poNumberFilter.trim());
+        }
+        if (this.productSearchFilter.trim() !== '') {
+          params.set('product_search', this.productSearchFilter.trim());
+        }
+        if (this.statusFilter !== '' && this.statusFilter !== 'all') {
+          params.set('status', this.statusFilter);
+        }
+      }
+
+      params.set('sort_by', this.sortBy);
+      params.set('sort_dir', this.sortDir);
+
+      return `${base}?${params.toString()}`;
     },
 
     formatPrice(amount: number): string {

@@ -99,8 +99,11 @@ return static function (App $app): void {
             ->add(new RoleMiddleware('customer', 'company'))
             ->add(JwtCookieAuthMiddleware::class);
 
-        // Customer / Company Dashboard & PDF Statements
+        // Customer / Company Dashboard, Analytics & Statements (PDF / CSV)
         $group->get('/customer/orders', [CustomerDashboardController::class, 'orders'])
+            ->add(new RoleMiddleware('customer', 'company'))
+            ->add(JwtCookieAuthMiddleware::class);
+        $group->get('/customer/analytics', [CustomerDashboardController::class, 'analytics'])
             ->add(new RoleMiddleware('customer', 'company'))
             ->add(JwtCookieAuthMiddleware::class);
         $group->get('/customer/orders/{id:[0-9]+}', [CustomerDashboardController::class, 'orderDetail'])
@@ -119,6 +122,9 @@ return static function (App $app): void {
             ->add(new RoleMiddleware('customer', 'company'))
             ->add(JwtCookieAuthMiddleware::class);
         $group->get('/customer/reports/pdf', [ReportController::class, 'customerStatementPdf'])
+            ->add(new RoleMiddleware('customer', 'company'))
+            ->add(JwtCookieAuthMiddleware::class);
+        $group->get('/customer/reports/csv', [ReportController::class, 'customerStatementCsv'])
             ->add(new RoleMiddleware('customer', 'company'))
             ->add(JwtCookieAuthMiddleware::class);
 

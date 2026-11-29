@@ -23,6 +23,18 @@ final class CustomerDashboardController
         'cancelled',
     ];
 
+    private const VALID_SORT_BY = [
+        'ordered_at',
+        'total_amount',
+        'status',
+    ];
+
+    private const VALID_TIMEFRAMES = [
+        '6m',
+        '12m',
+        'all',
+    ];
+
     public function __construct(
         private readonly OrderRepository $orderRepository,
         private readonly ProductRepository $productRepository,
@@ -52,7 +64,16 @@ final class CustomerDashboardController
         $dateTo = isset($query['date_to']) ? trim((string) $query['date_to']) : '';
         $orderNumber = isset($query['order_number']) ? trim((string) $query['order_number']) : '';
         $poNumber = isset($query['po_number']) ? trim((string) $query['po_number']) : '';
+        $productSearch = isset($query['product_search']) ? trim((string) $query['product_search']) : '';
         $statusParam = isset($query['status']) ? strtolower(trim((string) $query['status'])) : 'all';
+        $sortBy = isset($query['sort_by']) && trim((string) $query['sort_by']) !== ''
+            ? strtolower(trim((string) $query['sort_by']))
+            : 'ordered_at';
+        $sortDir = isset($query['sort_dir']) && trim((string) $query['sort_dir']) !== ''
+            ? strtolower(trim((string) $query['sort_dir']))
+            : 'desc';
+        $pageRaw = isset($query['page']) ? trim((string) $query['page']) : '';
+        $perPageRaw = isset($query['per_page']) ? trim((string) $query['per_page']) : '';
 
         $errors = [];
         if ($dateFrom !== '' && !$this->isValidDate($dateFrom)) {
@@ -63,6 +84,31 @@ final class CustomerDashboardController
         }
         if ($dateFrom !== '' && $dateTo !== '' && $errors === [] && $dateFrom > $dateTo) {
             $errors['date_range'] = 'Start date cannot be later than end date.';
+        }
+
+        if (!in_array($sortBy, self::VALID_SORT_BY, true)) {
+            $errors['sort_by'] = 'Invalid sort column. Allowed: ordered_at, total_amount, status.';
+        }
+        if (!in_array($sortDir, ['asc', 'desc'], true)) {
+            $errors['sort_dir'] = 'Invalid sort direction. Allowed: asc, desc.';
+        }
+
+        $isPaginated = $pageRaw !== '' || $perPageRaw !== '';
+        $page = 1;
+        $perPage = 15;
+        if ($pageRaw !== '') {
+            if (!ctype_digit($pageRaw) || (int) $pageRaw < 1) {
+                $errors['page'] = 'Page must be a positive integer.';
+            } else {
+                $page = (int) $pageRaw;
+            }
+        }
+        if ($perPageRaw !== '') {
+            if (!ctype_digit($perPageRaw) || (int) $perPageRaw < 1 || (int) $perPageRaw > 100) {
+                $errors['per_page'] = 'Per page must be an integer between 1 and 100.';
+            } else {
+                $perPage = (int) $perPageRaw;
+            }
         }
 
         $statuses = [];
@@ -80,12 +126,15 @@ final class CustomerDashboardController
             return ResponseHelper::error($response, 'Invalid filter parameters.', 422, $errors);
         }
 
-        $orders = $this->orderRepository->findCustomerOrders((int) $authUser['id'], [
+        $allOrders = $this->orderRepository->findCustomerOrders((int) $authUser['id'], [
             'date_from' => $dateFrom !== '' ? $dateFrom : null,
             'date_to' => $dateTo !== '' ? $dateTo : null,
             'order_number' => $orderNumber !== '' ? $orderNumber : null,
             'po_number' => $poNumber !== '' ? $poNumber : null,
+            'product_search' => $productSearch !== '' ? $productSearch : null,
             'statuses' => $statuses,
+            'sort_by' => $sortBy,
+            'sort_dir' => $sortDir,
         ]);
 
         $totalSpendCents = 0;
@@ -105,7 +154,7 @@ final class CustomerDashboardController
             true
         );
 
-        foreach ($orders as $order) {
+        foreach ($allOrders as $order) {
             $amountCents = (int) round(((float) $order['total_amount']) * 100);
             $isExcludedStatus = in_array($order['status'], ['declined', 'cancelled'], true);
 
@@ -138,10 +187,34 @@ final class CustomerDashboardController
             }
         }
 
+        $totalMatches = count($allOrders);
+        if ($isPaginated) {
+            $totalPages = $totalMatches > 0 ? (int) ceil($totalMatches / $perPage) : 0;
+            $effectivePage = $totalPages > 0 ? min($page, $totalPages) : 1;
+            $offset = ($effectivePage - 1) * $perPage;
+            $pagedOrders = array_slice($allOrders, $offset, $perPage);
+            $pagination = [
+                'page' => $effectivePage,
+                'per_page' => $perPage,
+                'total' => $totalMatches,
+                'total_pages' => $totalPages,
+                'paginated' => true,
+            ];
+        } else {
+            $pagedOrders = $allOrders;
+            $pagination = [
+                'page' => 1,
+                'per_page' => $totalMatches,
+                'total' => $totalMatches,
+                'total_pages' => $totalMatches > 0 ? 1 : 0,
+                'paginated' => false,
+            ];
+        }
+
         return ResponseHelper::json($response, [
-            'orders' => $orders,
+            'orders' => $pagedOrders,
             'summary' => [
-                'count' => count($orders),
+                'count' => $totalMatches,
                 'total_spend' => round($totalSpendCents / 100, 2),
                 'delivered_count' => $deliveredCount,
                 'delivered_spend' => round($deliveredSpendCents / 100, 2),
@@ -153,14 +226,42 @@ final class CustomerDashboardController
                 'received_count' => $receivedCount,
                 'in_progress_count' => $inProgressCount,
             ],
+            'pagination' => $pagination,
             'filters' => [
                 'date_from' => $dateFrom !== '' ? $dateFrom : null,
                 'date_to' => $dateTo !== '' ? $dateTo : null,
                 'order_number' => $orderNumber !== '' ? $orderNumber : null,
                 'po_number' => $poNumber !== '' ? $poNumber : null,
+                'product_search' => $productSearch !== '' ? $productSearch : null,
                 'status' => $statusParam !== '' ? $statusParam : 'all',
+                'sort_by' => $sortBy,
+                'sort_dir' => $sortDir,
             ],
         ]);
+    }
+
+    public function analytics(Request $request, Response $response): Response
+    {
+        /** @var array<string, mixed>|null $authUser */
+        $authUser = $request->getAttribute('auth_user');
+        if ($authUser === null) {
+            return ResponseHelper::error($response, 'Authentication required.', 401);
+        }
+
+        $query = $request->getQueryParams();
+        $timeframe = isset($query['timeframe']) && trim((string) $query['timeframe']) !== ''
+            ? strtolower(trim((string) $query['timeframe']))
+            : '6m';
+
+        if (!in_array($timeframe, self::VALID_TIMEFRAMES, true)) {
+            return ResponseHelper::error($response, 'Invalid timeframe parameter.', 422, [
+                'timeframe' => 'Timeframe must be one of: 6m, 12m, all.',
+            ]);
+        }
+
+        $analytics = $this->orderRepository->getCustomerAnalytics((int) $authUser['id'], $timeframe);
+
+        return ResponseHelper::json($response, $analytics);
     }
 
     /**
