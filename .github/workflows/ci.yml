@@ -109,3 +109,88 @@ jobs:
 
       - name: Run backend preflight & PHPUnit suite
         run: php scripts/preflight.php --backend-only --skip-audit
+
+  e2e:
+    name: E2E Smoke Suite (Playwright)
+    runs-on: ubuntu-latest
+    needs: [frontend, backend]
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: ordering_system
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      APP_ENV: local
+      APP_DEBUG: 'true'
+      APP_URL: http://127.0.0.1:8080
+      APP_BASE_PATH: ''
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_NAME: ordering_system
+      DB_USER: root
+      DB_PASS: root
+      DB_CHARSET: utf8mb4
+      JWT_SECRET: ci-test-secret-key-that-is-at-least-64-characters-long-for-e2e-tests-1234
+      MAIL_DRY_RUN: 'true'
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:8080
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mysqli, mbstring, gd, dom, xml, openssl, fileinfo, json
+          coverage: none
+
+      - name: Install dependencies and build assets
+        run: |
+          npm ci
+          npm run build:prod
+          composer install --no-interaction --prefer-dist
+
+      - name: Migrate and seed database
+        run: |
+          composer migrate
+          composer seed
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start PHP dev server and run Playwright smoke tests
+        run: |
+          php -S 127.0.0.1:8080 -t public > /tmp/php-server.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8080/api/v1/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          npm run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

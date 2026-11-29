@@ -12,11 +12,13 @@ export default tseslint.config(
       'dist/**',
       'coverage/**',
       'cpanel-production/**',
+      'playwright-report/**',
+      'test-results/**',
     ],
   },
   js.configs.recommended,
   {
-    files: ['resources/ts/**/*.ts', 'tests/ts/**/*.ts'],
+    files: ['resources/ts/**/*.ts', 'tests/ts/**/*.ts', 'tests/e2e/**/*.ts'],
     extends: [...tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       globals: {
