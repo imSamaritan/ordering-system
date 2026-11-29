@@ -63,6 +63,7 @@ In File Manager, enable **Show Hidden Files (dotfiles)** in **Settings**, then e
    APP_DEBUG=false
    APP_URL=https://asamaritan-order-management-sys.co.za
    APP_BASE_PATH=
+   APP_TIMEZONE=Africa/Johannesburg
    ```
 2. cPanel MySQL credentials are pre-configured in the bundled `.env`:
    ```env
@@ -100,7 +101,7 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 ## 6. Post-Deployment Verification Checklist
 1. Visit `https://yourdomain.co.za/api/v1/health` — should return:
    ```json
-   {"status":"ok","database":"ok","currency":"ZAR","currency_symbol":"R"}
+   {"status":"ok","database":"ok","currency":"ZAR","currency_symbol":"R","timezone":"Africa/Johannesburg"}
    ```
 2. Visit `https://yourdomain.co.za/` — storefront loads with all 98 products and images.
 3. Verify `https://yourdomain.co.za/.env` returns **403 Forbidden** or **404 Not Found**.

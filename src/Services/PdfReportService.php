@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\Timezone;
+use DateTimeImmutable;
+use DateTimeZone;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 
@@ -12,7 +15,8 @@ final class PdfReportService
     public function __construct(
         private readonly string $appName = 'Produce & Inventory Ordering System',
         private readonly string $currencySymbol = 'R',
-        private readonly string $currency = 'ZAR'
+        private readonly string $currency = 'ZAR',
+        private readonly string $timezone = Timezone::DEFAULT_TIMEZONE
     ) {
     }
 
@@ -53,7 +57,10 @@ final class PdfReportService
         $fmtMoney = fn (float $amount): string => $this->currencySymbol . number_format($amount, 2, '.', ',');
 
         $title = (string) ($meta['title'] ?? 'Customer Order Statement (Complete / Delivered & Declined)');
-        $generatedAt = (string) ($meta['generated_at'] ?? date('Y-m-d H:i'));
+        $resolvedTz = Timezone::resolve($this->timezone);
+        $defaultGeneratedAt = (new DateTimeImmutable('now', new DateTimeZone($resolvedTz)))->format('Y-m-d H:i')
+            . ' ' . Timezone::label($resolvedTz);
+        $generatedAt = (string) ($meta['generated_at'] ?? $defaultGeneratedAt);
         $dateFrom = (string) ($meta['date_from'] ?? '');
         $dateTo = (string) ($meta['date_to'] ?? '');
         $orderNumberFilter = (string) ($meta['order_number'] ?? '');

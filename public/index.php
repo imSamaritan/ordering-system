@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Support\Timezone;
 use DI\ContainerBuilder;
 use Dotenv\Dotenv;
 use Slim\Factory\AppFactory;
@@ -20,6 +21,7 @@ $app = AppFactory::create();
 
 /** @var array<string, mixed> $settings */
 $settings = $container->get('settings');
+Timezone::apply((string) ($settings['app']['timezone'] ?? Timezone::DEFAULT_TIMEZONE));
 $basePath = (string) ($settings['app']['base_path'] ?? '');
 $requestUri = (string) ($_SERVER['REQUEST_URI'] ?? '');
 if ($basePath !== '' && str_starts_with($requestUri, $basePath)) {

@@ -12,6 +12,7 @@ use App\Controllers\SupplierDashboardController;
 use App\Middleware\JwtCookieAuthMiddleware;
 use App\Middleware\RoleMiddleware;
 use App\Support\ResponseHelper;
+use App\Support\Timezone;
 use Dibi\Connection;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -74,6 +75,7 @@ return static function (App $app): void {
                 'database' => $dbStatus,
                 'currency' => $settings['app']['currency'] ?? 'ZAR',
                 'currency_symbol' => $settings['app']['currency_symbol'] ?? 'R',
+                'timezone' => $settings['app']['timezone'] ?? Timezone::DEFAULT_TIMEZONE,
             ]);
         });
 

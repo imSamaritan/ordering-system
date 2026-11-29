@@ -24,19 +24,31 @@ use App\Services\OrderService;
 use App\Services\PasswordResetService;
 use App\Services\PdfReportService;
 use App\Services\VerificationService;
+use App\Support\Timezone;
 use App\Support\ViewRenderer;
 use Dibi\Connection;
 use Psr\Container\ContainerInterface;
 use Slim\Views\PhpRenderer;
 
 return [
-    'settings' => static fn (): array => require __DIR__ . '/settings.php',
+    'settings' => static function (): array {
+        /** @var array<string, mixed> $settings */
+        $settings = require __DIR__ . '/settings.php';
+        /** @var array<string, mixed> $app */
+        $app = is_array($settings['app'] ?? null) ? $settings['app'] : [];
+        Timezone::apply(is_string($app['timezone'] ?? null) ? $app['timezone'] : Timezone::DEFAULT_TIMEZONE);
+
+        return $settings;
+    },
 
     Connection::class => static function (ContainerInterface $container): Connection {
         /** @var array<string, mixed> $settings */
         $settings = $container->get('settings');
         /** @var array<string, mixed> $db */
         $db = $settings['db'];
+        /** @var array<string, mixed> $app */
+        $app = is_array($settings['app'] ?? null) ? $settings['app'] : [];
+        $timezone = Timezone::resolve(is_string($app['timezone'] ?? null) ? $app['timezone'] : Timezone::DEFAULT_TIMEZONE);
 
         return new Connection([
             'driver' => $db['driver'],
@@ -46,6 +58,7 @@ return [
             'username' => $db['username'],
             'password' => $db['password'],
             'charset' => $db['charset'],
+            'timezone' => Timezone::mysqlOffset($timezone),
             'lazy' => true,
         ]);
     },
@@ -206,7 +219,8 @@ return [
         return new PdfReportService(
             (string) ($settings['app']['name'] ?? 'Produce & Inventory Ordering System'),
             (string) ($settings['app']['currency_symbol'] ?? 'R'),
-            (string) ($settings['app']['currency'] ?? 'ZAR')
+            (string) ($settings['app']['currency'] ?? 'ZAR'),
+            (string) ($settings['app']['timezone'] ?? Timezone::DEFAULT_TIMEZONE)
         );
     },
 

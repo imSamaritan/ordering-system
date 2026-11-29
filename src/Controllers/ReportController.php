@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Repositories\OrderRepository;
 use App\Services\PdfReportService;
 use App\Support\ResponseHelper;
+use App\Support\Timezone;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
@@ -128,7 +129,7 @@ final class ReportController
             'date_to' => $dateTo,
             'order_number' => $orderNumber,
             'po_number' => $poNumber,
-            'generated_at' => date('Y-m-d H:i'),
+            'generated_at' => date('Y-m-d H:i') . ' ' . Timezone::label(date_default_timezone_get()),
         ]);
 
         $filename = 'order-statement-' . date('Ymd-His') . '.pdf';

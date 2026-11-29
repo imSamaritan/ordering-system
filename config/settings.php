@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Support\Timezone;
+
 $env = static function (string $key, mixed $default = null): mixed {
     if (array_key_exists($key, $_ENV) && $_ENV[$key] !== '') {
         return $_ENV[$key];
@@ -26,6 +28,7 @@ return [
         'base_path' => rtrim((string) $env('APP_BASE_PATH', ''), '/'),
         'currency' => (string) $env('APP_CURRENCY', 'ZAR'),
         'currency_symbol' => (string) $env('APP_CURRENCY_SYMBOL', 'R'),
+        'timezone' => Timezone::resolve((string) $env('APP_TIMEZONE', Timezone::DEFAULT_TIMEZONE)),
     ],
     'db' => [
         'driver' => 'mysqli',
