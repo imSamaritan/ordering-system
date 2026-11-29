@@ -57,6 +57,7 @@ final class PdfReportService
         $dateFrom = (string) ($meta['date_from'] ?? '');
         $dateTo = (string) ($meta['date_to'] ?? '');
         $orderNumberFilter = (string) ($meta['order_number'] ?? '');
+        $poNumberFilter = (string) ($meta['po_number'] ?? '');
         $scopeLabel = (string) ($meta['scope_label'] ?? 'Complete / Delivered & Declined');
 
         $deliveredCount = 0;
@@ -141,6 +142,17 @@ final class PdfReportService
                         . '</tr>';
                 }
 
+                $metaParts = [];
+                if (!empty($order['po_number'])) {
+                    $metaParts[] = '<strong>PO #:</strong> ' . $e((string) $order['po_number']);
+                }
+                if (!empty($order['requested_delivery_date'])) {
+                    $metaParts[] = '<strong>Requested Delivery:</strong> ' . $e((string) $order['requested_delivery_date']);
+                }
+                $orderMetaHtml = $metaParts !== []
+                    ? '<div class="order-date">' . implode(' &nbsp;&middot;&nbsp; ', $metaParts) . '</div>'
+                    : '';
+
                 $notesHtml = '';
                 if (!empty($order['notes'])) {
                     $notesHtml = '<div class="order-notes"><strong>Notes:</strong> ' . $e((string) $order['notes']) . '</div>';
@@ -149,7 +161,8 @@ final class PdfReportService
                 $ordersHtml .= '<div class="order-card">'
                     . '<table class="order-header-table"><tr>'
                     . '<td><span class="order-num">' . $e((string) ($order['order_number'] ?? '')) . '</span>'
-                    . '<div class="order-date">Ordered: ' . $e((string) ($order['ordered_at'] ?? '')) . '</div></td>'
+                    . '<div class="order-date">Ordered: ' . $e((string) ($order['ordered_at'] ?? '')) . '</div>'
+                    . $orderMetaHtml . '</td>'
                     . '<td class="right"><span class="badge ' . $badgeClass . '">' . $e($statusLabel) . '</span>'
                     . '<div class="order-total">' . $e($fmtMoney((float) ($order['total_amount'] ?? 0))) . '</div></td>'
                     . '</tr></table>'
@@ -165,6 +178,9 @@ final class PdfReportService
         $orderFilterRow = $orderNumberFilter !== ''
             ? '<tr><td class="label">Order # Filter:</td><td>' . $e($orderNumberFilter) . '</td></tr>'
             : '';
+        if ($poNumberFilter !== '') {
+            $orderFilterRow .= '<tr><td class="label">PO # Filter:</td><td>' . $e($poNumberFilter) . '</td></tr>';
+        }
 
         $otherSummaryCol = $otherCount > 0
             ? '<td class="summary-cell"><div class="summary-label">Other Active (' . $otherCount . ')</div><div class="summary-val">' . $e($fmtMoney($otherTotal)) . '</div></td>'

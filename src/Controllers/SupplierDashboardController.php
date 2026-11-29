@@ -103,6 +103,7 @@ final class SupplierDashboardController
         $query = $request->getQueryParams();
         $statusParam = isset($query['status']) ? strtolower(trim((string) $query['status'])) : 'all';
         $orderNumber = isset($query['order_number']) ? trim((string) $query['order_number']) : '';
+        $poNumber = isset($query['po_number']) ? trim((string) $query['po_number']) : '';
         $dateFrom = isset($query['date_from']) ? trim((string) $query['date_from']) : '';
         $dateTo = isset($query['date_to']) ? trim((string) $query['date_to']) : '';
 
@@ -132,6 +133,7 @@ final class SupplierDashboardController
         $orders = $this->orderRepository->findOrdersForSupplier($companyId, [
             'statuses' => $statuses,
             'order_number' => $orderNumber !== '' ? $orderNumber : null,
+            'po_number' => $poNumber !== '' ? $poNumber : null,
             'date_from' => $dateFrom !== '' ? $dateFrom : null,
             'date_to' => $dateTo !== '' ? $dateTo : null,
         ]);

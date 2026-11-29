@@ -116,6 +116,8 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `status` enum('pending','received','in_progress','delivered','declined','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
   `total_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `notes` text COLLATE utf8mb4_unicode_ci,
+  `po_number` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `requested_delivery_date` date DEFAULT NULL,
   `ordered_at` datetime NOT NULL,
   `received_at` datetime DEFAULT NULL,
   `delivered_at` datetime DEFAULT NULL,
@@ -126,6 +128,8 @@ CREATE TABLE IF NOT EXISTS `orders` (
   UNIQUE KEY `uq_orders_order_number` (`order_number`),
   KEY `idx_orders_user_ordered_at` (`user_id`,`ordered_at`),
   KEY `idx_orders_status_ordered_at` (`status`,`ordered_at`),
+  KEY `idx_orders_user_delivery_date` (`user_id`,`requested_delivery_date`),
+  KEY `idx_orders_user_po_number` (`user_id`,`po_number`),
   CONSTRAINT `fk_orders_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE NO ACTION
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

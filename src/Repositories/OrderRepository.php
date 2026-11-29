@@ -33,6 +33,8 @@ final class OrderRepository
      *   status: string,
      *   total_amount: float,
      *   notes: ?string,
+     *   po_number?: ?string,
+     *   requested_delivery_date?: ?string,
      *   ordered_at: string
      * } $orderData
      * @param list<array{
@@ -54,6 +56,8 @@ final class OrderRepository
             'status' => $orderData['status'],
             'total_amount' => number_format($orderData['total_amount'], 2, '.', ''),
             'notes' => $orderData['notes'],
+            'po_number' => $orderData['po_number'] ?? null,
+            'requested_delivery_date' => $orderData['requested_delivery_date'] ?? null,
             'ordered_at' => $now,
             'received_at' => null,
             'delivered_at' => null,
@@ -131,6 +135,7 @@ final class OrderRepository
      *   date_from?: ?string,
      *   date_to?: ?string,
      *   order_number?: ?string,
+     *   po_number?: ?string,
      *   statuses?: list<string>,
      *   order_ids?: list<int>
      * } $filters
@@ -154,6 +159,11 @@ final class OrderRepository
         if (!empty($filters['order_number'])) {
             $conditions[] = 'o.order_number LIKE %~like~';
             $args[] = $filters['order_number'];
+        }
+
+        if (!empty($filters['po_number'])) {
+            $conditions[] = 'o.po_number LIKE %~like~';
+            $args[] = $filters['po_number'];
         }
 
         if (!empty($filters['statuses'])) {
@@ -280,6 +290,7 @@ final class OrderRepository
      *   date_from?: ?string,
      *   date_to?: ?string,
      *   order_number?: ?string,
+     *   po_number?: ?string,
      *   statuses?: list<string>
      * } $filters
      * @return list<array<string, mixed>>
@@ -307,6 +318,11 @@ final class OrderRepository
         if (!empty($filters['order_number'])) {
             $conditions[] = 'o.order_number LIKE %~like~';
             $args[] = $filters['order_number'];
+        }
+
+        if (!empty($filters['po_number'])) {
+            $conditions[] = 'o.po_number LIKE %~like~';
+            $args[] = $filters['po_number'];
         }
 
         if (!empty($filters['statuses'])) {
@@ -493,6 +509,31 @@ final class OrderRepository
     }
 
     /**
+     * Updates mutable customer-editable fields on a pending order.
+     *
+     * @param array{
+     *   notes?: ?string,
+     *   po_number?: ?string,
+     *   requested_delivery_date?: ?string
+     * } $fields
+     */
+    public function updatePendingOrderDetails(int $orderId, array $fields, string $now): void
+    {
+        $updateData = ['updated_at' => $now];
+        if (array_key_exists('notes', $fields)) {
+            $updateData['notes'] = $fields['notes'];
+        }
+        if (array_key_exists('po_number', $fields)) {
+            $updateData['po_number'] = $fields['po_number'];
+        }
+        if (array_key_exists('requested_delivery_date', $fields)) {
+            $updateData['requested_delivery_date'] = $fields['requested_delivery_date'];
+        }
+
+        $this->db->query('UPDATE orders SET', $updateData, 'WHERE id = %i', $orderId);
+    }
+
+    /**
      * @param array<string, mixed> $data
      * @return array<string, mixed>
      */
@@ -522,11 +563,32 @@ final class OrderRepository
             'status' => (string) $row['status'],
             'total_amount' => round((float) $row['total_amount'], 2),
             'notes' => $row['notes'] !== null ? (string) $row['notes'] : null,
+            'po_number' => isset($row['po_number'])
+                ? (string) $row['po_number']
+                : null,
+            'requested_delivery_date' => $this->formatDate($row['requested_delivery_date'] ?? null),
             'ordered_at' => $this->formatDateTime($row['ordered_at'] ?? null),
             'received_at' => $this->formatDateTime($row['received_at'] ?? null),
             'delivered_at' => $this->formatDateTime($row['delivered_at'] ?? null),
             'cancelled_at' => $this->formatDateTime($row['cancelled_at'] ?? null),
         ];
+    }
+
+    private function formatDate(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if ($value instanceof DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        $str = trim((string) $value);
+        if ($str === '') {
+            return null;
+        }
+
+        return substr($str, 0, 10);
     }
 
     private function formatDateTime(mixed $value): ?string

@@ -209,11 +209,17 @@ $tab = ($initialTab ?? 'companies') === 'inventory' ? 'inventory' : 'companies';
                         <option value="cancelled">Cancelled</option>
                     </select>
 
-                    <form @submit.prevent="loadCompanyOrders()" class="flex items-center gap-2 w-full sm:flex-1">
+                    <form @submit.prevent="loadCompanyOrders()" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:flex-1">
                         <input
                             type="text"
                             x-model="companyOrderNumberFilter"
                             placeholder="Filter by order #..."
+                            class="flex-1 min-w-0 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 sm:py-1.5 text-sm sm:text-xs text-stone-800 dark:text-stone-200 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
+                        >
+                        <input
+                            type="text"
+                            x-model="companyPoNumberFilter"
+                            placeholder="Filter by PO #..."
                             class="flex-1 min-w-0 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 sm:py-1.5 text-sm sm:text-xs text-stone-800 dark:text-stone-200 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
                         >
                         <button
@@ -248,6 +254,10 @@ $tab = ($initialTab ?? 'companies') === 'inventory' ? 'inventory' : 'companies';
                                     <div class="min-w-0">
                                         <div class="font-mono text-sm font-bold text-stone-900 dark:text-stone-100 truncate" x-text="order.order_number"></div>
                                         <div class="text-xs text-stone-500 dark:text-stone-400 mt-0.5" x-text="order.ordered_at"></div>
+                                        <div x-show="order.po_number || order.requested_delivery_date" class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[11px] text-emerald-800 dark:text-emerald-300">
+                                            <span x-show="order.po_number" class="font-mono font-semibold" x-text="'PO: ' + order.po_number"></span>
+                                            <span x-show="order.requested_delivery_date" x-text="'Delivery: ' + order.requested_delivery_date"></span>
+                                        </div>
                                     </div>
                                     <span
                                         class="shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border"
@@ -288,8 +298,14 @@ $tab = ($initialTab ?? 'companies') === 'inventory' ? 'inventory' : 'companies';
                             <tbody class="divide-y divide-stone-100 dark:divide-stone-800">
                                 <template x-for="order in companyOrders" :key="order.id">
                                     <tr class="hover:bg-stone-50/80 dark:hover:bg-stone-800/60">
-                                        <td class="px-4 py-3 font-mono font-semibold text-stone-900 dark:text-stone-100 whitespace-nowrap" x-text="order.order_number"></td>
-                                        <td class="px-4 py-3 text-stone-600 dark:text-stone-400 whitespace-nowrap" x-text="order.ordered_at"></td>
+                                        <td class="px-4 py-3 whitespace-nowrap">
+                                            <div class="font-mono font-semibold text-stone-900 dark:text-stone-100" x-text="order.order_number"></div>
+                                            <div x-show="order.po_number" class="text-[11px] font-mono text-emerald-800 dark:text-emerald-300 mt-0.5" x-text="'PO: ' + order.po_number"></div>
+                                        </td>
+                                        <td class="px-4 py-3 text-stone-600 dark:text-stone-400 whitespace-nowrap">
+                                            <div x-text="order.ordered_at"></div>
+                                            <div x-show="order.requested_delivery_date" class="text-[11px] font-medium text-emerald-800 dark:text-emerald-300 mt-0.5" x-text="'Delivery: ' + order.requested_delivery_date"></div>
+                                        </td>
                                         <td class="px-4 py-3 whitespace-nowrap">
                                             <span
                                                 class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border"
@@ -599,6 +615,19 @@ $tab = ($initialTab ?? 'companies') === 'inventory' ? 'inventory' : 'companies';
                                 <div class="font-semibold text-stone-900 dark:text-stone-100" x-text="activeOrder.customer.company_name || activeOrder.customer.contact_name"></div>
                                 <div x-text="activeOrder.customer.contact_name + ' · ' + activeOrder.customer.email"></div>
                                 <div x-show="activeOrder.customer.phone || activeOrder.customer.location" x-text="[activeOrder.customer.phone, activeOrder.customer.location].filter(Boolean).join(' · ')"></div>
+                            </div>
+                        </template>
+
+                        <template x-if="activeOrder.po_number || activeOrder.requested_delivery_date">
+                            <div class="rounded-lg bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 px-3.5 py-2.5 text-xs text-emerald-950 dark:text-emerald-200 flex flex-wrap items-center gap-x-5 gap-y-1.5">
+                                <div x-show="activeOrder.po_number">
+                                    <span class="font-semibold">PO / Reference #:</span>
+                                    <span class="font-mono" x-text="activeOrder.po_number"></span>
+                                </div>
+                                <div x-show="activeOrder.requested_delivery_date">
+                                    <span class="font-semibold">Requested Delivery Date:</span>
+                                    <span x-text="activeOrder.requested_delivery_date"></span>
+                                </div>
                             </div>
                         </template>
 

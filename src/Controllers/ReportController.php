@@ -39,6 +39,7 @@ final class ReportController
         $dateFrom = isset($query['date_from']) ? trim((string) $query['date_from']) : '';
         $dateTo = isset($query['date_to']) ? trim((string) $query['date_to']) : '';
         $orderNumber = isset($query['order_number']) ? trim((string) $query['order_number']) : '';
+        $poNumber = isset($query['po_number']) ? trim((string) $query['po_number']) : '';
         $statusParam = isset($query['status']) ? strtolower(trim((string) $query['status'])) : '';
         $orderIdsRaw = isset($query['order_ids']) ? trim((string) $query['order_ids']) : '';
 
@@ -111,6 +112,7 @@ final class ReportController
                 'date_from' => $dateFrom !== '' ? $dateFrom : null,
                 'date_to' => $dateTo !== '' ? $dateTo : null,
                 'order_number' => $orderNumber !== '' ? $orderNumber : null,
+                'po_number' => $poNumber !== '' ? $poNumber : null,
                 'statuses' => $statuses,
                 'order_ids' => $orderIds,
             ],
@@ -123,6 +125,7 @@ final class ReportController
             'date_from' => $dateFrom,
             'date_to' => $dateTo,
             'order_number' => $orderNumber,
+            'po_number' => $poNumber,
             'generated_at' => date('Y-m-d H:i'),
         ]);
 

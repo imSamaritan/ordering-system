@@ -116,6 +116,8 @@ export interface Order {
   status: OrderStatus;
   total_amount: number;
   notes: string | null;
+  po_number?: string | null;
+  requested_delivery_date?: string | null;
   ordered_at: string;
   received_at: string | null;
   delivered_at: string | null;
@@ -124,6 +126,24 @@ export interface Order {
   items?: OrderItem[];
   status_history?: OrderStatusHistoryEntry[];
   customer?: OrderCustomerSummary;
+}
+
+export type OrderProgressStepState = 'completed' | 'current' | 'upcoming';
+
+export interface OrderProgressStep {
+  key: 'pending' | 'received' | 'in_progress' | 'delivered';
+  label: string;
+  state: OrderProgressStepState;
+  timestamp: string | null;
+}
+
+export interface OrderProgressSummary {
+  steps: OrderProgressStep[];
+  completedConnectors: number;
+  terminalStatus: 'declined' | 'cancelled' | null;
+  terminalLabel: string | null;
+  terminalTimestamp: string | null;
+  terminalNote: string | null;
 }
 
 export interface SupplierCompanyCard {

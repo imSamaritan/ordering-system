@@ -51,6 +51,7 @@ final class CustomerDashboardController
         $dateFrom = isset($query['date_from']) ? trim((string) $query['date_from']) : '';
         $dateTo = isset($query['date_to']) ? trim((string) $query['date_to']) : '';
         $orderNumber = isset($query['order_number']) ? trim((string) $query['order_number']) : '';
+        $poNumber = isset($query['po_number']) ? trim((string) $query['po_number']) : '';
         $statusParam = isset($query['status']) ? strtolower(trim((string) $query['status'])) : 'all';
 
         $errors = [];
@@ -83,6 +84,7 @@ final class CustomerDashboardController
             'date_from' => $dateFrom !== '' ? $dateFrom : null,
             'date_to' => $dateTo !== '' ? $dateTo : null,
             'order_number' => $orderNumber !== '' ? $orderNumber : null,
+            'po_number' => $poNumber !== '' ? $poNumber : null,
             'statuses' => $statuses,
         ]);
 
@@ -155,6 +157,7 @@ final class CustomerDashboardController
                 'date_from' => $dateFrom !== '' ? $dateFrom : null,
                 'date_to' => $dateTo !== '' ? $dateTo : null,
                 'order_number' => $orderNumber !== '' ? $orderNumber : null,
+                'po_number' => $poNumber !== '' ? $poNumber : null,
                 'status' => $statusParam !== '' ? $statusParam : 'all',
             ],
         ]);
@@ -411,6 +414,42 @@ final class CustomerDashboardController
             : null;
 
         $result = $this->orderService->updatePendingOrderNotes($orderId, $authUser, $notes);
+        if (!$result['ok']) {
+            return ResponseHelper::error(
+                $response,
+                $result['message'],
+                $result['status'],
+                $result['errors'] ?? []
+            );
+        }
+
+        return ResponseHelper::json($response, [
+            'message' => $result['message'],
+            'order' => $result['order'],
+        ], $result['status']);
+    }
+
+    /**
+     * Updates mutable order details (notes, PO number, requested delivery date)
+     * strictly while the customer's own order is in 'pending' status.
+     *
+     * @param array<string, string> $args
+     */
+    public function updateOrderDetails(Request $request, Response $response, array $args): Response
+    {
+        /** @var array<string, mixed>|null $authUser */
+        $authUser = $request->getAttribute('auth_user');
+        if ($authUser === null) {
+            return ResponseHelper::error($response, 'Authentication required.', 401);
+        }
+
+        $orderId = (int) ($args['id'] ?? 0);
+        if ($orderId <= 0) {
+            return ResponseHelper::error($response, 'Invalid order ID.', 400);
+        }
+
+        $body = $this->parseJsonBody($request);
+        $result = $this->orderService->updatePendingOrderDetails($orderId, $authUser, $body);
         if (!$result['ok']) {
             return ResponseHelper::error(
                 $response,

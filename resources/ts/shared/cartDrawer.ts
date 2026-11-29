@@ -1,4 +1,5 @@
 import { apiRequest, formatCurrency, getBasePath } from './api.js';
+import { getLocalTodayDateString } from './orderProgress.js';
 import type { CartItem, Order, OrderTemplate } from '../types/index.js';
 
 interface PlaceOrderPayload {
@@ -26,6 +27,8 @@ export interface CartCategoryGroup {
 
 export interface CartDrawerComponent {
   orderNotes: string;
+  poNumber: string;
+  requestedDeliveryDate: string;
   submittingOrder: boolean;
   checkoutError: string;
   brokenImages: Record<number, boolean>;
@@ -35,6 +38,7 @@ export interface CartDrawerComponent {
   savingTemplate: boolean;
   saveTemplateError: string;
   init(): void;
+  get minDeliveryDate(): string;
   get groupedItems(): CartCategoryGroup[];
   get allSectionsCollapsed(): boolean;
   get allSectionsExpanded(): boolean;
@@ -58,6 +62,8 @@ export interface CartDrawerComponent {
 export function cartDrawer(): CartDrawerComponent {
   return {
     orderNotes: '',
+    poNumber: '',
+    requestedDeliveryDate: '',
     submittingOrder: false,
     checkoutError: '',
     brokenImages: {},
@@ -74,6 +80,10 @@ export function cartDrawer(): CartDrawerComponent {
           this.orderNotes = custom.detail.notes;
         }
       });
+    },
+
+    get minDeliveryDate(): string {
+      return getLocalTodayDateString();
     },
 
     get groupedItems(): CartCategoryGroup[] {
@@ -172,6 +182,8 @@ export function cartDrawer(): CartDrawerComponent {
     clearCart(): void {
       const cart = window.Alpine.store('cart');
       cart.clear();
+      this.poNumber = '';
+      this.requestedDeliveryDate = '';
       this.collapsedCategories = {};
       this.closeSaveTemplateForm();
     },
@@ -308,6 +320,8 @@ export function cartDrawer(): CartDrawerComponent {
           body: JSON.stringify({
             items: cart.toOrderItems(),
             notes: this.orderNotes.trim() || null,
+            po_number: this.poNumber.trim() || null,
+            requested_delivery_date: this.requestedDeliveryDate.trim() || null,
           }),
         });
 
@@ -319,6 +333,8 @@ export function cartDrawer(): CartDrawerComponent {
 
         const placedOrder = res.data.order;
         this.orderNotes = '';
+        this.poNumber = '';
+        this.requestedDeliveryDate = '';
         this.checkoutError = '';
         this.collapsedCategories = {};
         cart.clear();

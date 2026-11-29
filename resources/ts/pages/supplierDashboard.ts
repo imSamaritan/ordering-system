@@ -118,6 +118,7 @@ export interface SupplierDashboardComponent {
   companyOrdersError: string;
   companyOrderStatusFilter: string;
   companyOrderNumberFilter: string;
+  companyPoNumberFilter: string;
 
   // Order Detail & Status transition modal state
   orderModalOpen: boolean;
@@ -197,6 +198,7 @@ export function supplierDashboardPage(
     companyOrdersError: '',
     companyOrderStatusFilter: 'all',
     companyOrderNumberFilter: '',
+    companyPoNumberFilter: '',
 
     orderModalOpen: false,
     orderModalLoading: false,
@@ -283,6 +285,7 @@ export function supplierDashboardPage(
       this.selectedCompany = company;
       this.companyOrderStatusFilter = 'all';
       this.companyOrderNumberFilter = '';
+      this.companyPoNumberFilter = '';
       await this.loadCompanyOrders();
     },
 
@@ -306,6 +309,9 @@ export function supplierDashboardPage(
       }
       if (this.companyOrderNumberFilter.trim() !== '') {
         params.set('order_number', this.companyOrderNumberFilter.trim());
+      }
+      if (this.companyPoNumberFilter.trim() !== '') {
+        params.set('po_number', this.companyPoNumberFilter.trim());
       }
       const qs = params.toString();
       const basePath = `/supplier/companies/${this.selectedCompany.id}/orders`;

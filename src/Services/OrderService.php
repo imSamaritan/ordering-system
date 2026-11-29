@@ -114,6 +114,28 @@ final class OrderService
             ];
         }
 
+        $poValidation = self::validatePoNumber($input['po_number'] ?? null);
+        if (!$poValidation['ok']) {
+            return [
+                'ok' => false,
+                'status' => 422,
+                'message' => $poValidation['error'],
+                'errors' => ['po_number' => $poValidation['error']],
+            ];
+        }
+        $poNumber = $poValidation['value'];
+
+        $deliveryDateValidation = self::validateRequestedDeliveryDate($input['requested_delivery_date'] ?? null);
+        if (!$deliveryDateValidation['ok']) {
+            return [
+                'ok' => false,
+                'status' => 422,
+                'message' => $deliveryDateValidation['error'],
+                'errors' => ['requested_delivery_date' => $deliveryDateValidation['error']],
+            ];
+        }
+        $requestedDeliveryDate = $deliveryDateValidation['value'];
+
         // Pre-validate item structure and aggregate duplicate product_ids
         $requestedQuantities = [];
         foreach ($rawItems as $index => $item) {
@@ -230,6 +252,8 @@ final class OrderService
                 'status' => 'pending',
                 'total_amount' => $totalAmount,
                 'notes' => $notes !== '' ? $notes : null,
+                'po_number' => $poNumber,
+                'requested_delivery_date' => $requestedDeliveryDate,
                 'ordered_at' => $orderedAt,
             ], $orderItems, $userId);
 
@@ -312,6 +336,11 @@ final class OrderService
             $notesHtml = "<p style=\"background:#f5f5f4;border-left:3px solid #065f46;padding:10px 12px;margin:14px 0;\"><strong>Order Notes:</strong><br>{$safeOrderNotes}</p>";
         }
 
+        $metaBlock = $this->buildOrderReferenceEmailBlock($order);
+        $metaHtml = $metaBlock['html'];
+        $metaPlain = $metaBlock['plain'];
+        $notesHtml = $metaHtml . $notesHtml;
+
         $customerHtml = <<<HTML
 <div style="font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;color:#1c1917;">
   <h2 style="color:#065f46;">Order Confirmation — {$safeOrderNumber}</h2>
@@ -339,7 +368,7 @@ HTML;
             'order_confirmation',
             "Order Confirmed: {$orderNumber}",
             $customerHtml,
-            "Order {$orderNumber} confirmed. Total: {$totalFormatted}.",
+            "Order {$orderNumber} confirmed.{$metaPlain} Total: {$totalFormatted}.",
             $orderId
         );
 
@@ -372,7 +401,7 @@ HTML;
             'supplier_order_alert',
             "New Order {$orderNumber} — {$totalFormatted}",
             $supplierHtml,
-            "New order {$orderNumber} from {$buyerLabel}. Total: {$totalFormatted}.",
+            "New order {$orderNumber} from {$buyerLabel}.{$metaPlain} Total: {$totalFormatted}.",
             $orderId
         );
 
@@ -683,6 +712,223 @@ HTML;
             'status' => 200,
             'message' => 'Delivery notes updated.',
             'order' => $updatedOrder,
+        ];
+    }
+
+    /**
+     * Updates mutable customer fields (notes, PO number, requested delivery date)
+     * strictly while the customer's own order is still in 'pending' status.
+     *
+     * @param array<string, mixed> $authUser
+     * @param array<string, mixed> $input
+     * @return array{
+     *   ok: bool,
+     *   status: int,
+     *   message: string,
+     *   errors?: array<string, string>,
+     *   order?: array<string, mixed>
+     * }
+     */
+    public function updatePendingOrderDetails(int $orderId, array $authUser, array $input): array
+    {
+        $fieldsToUpdate = [];
+        $errors = [];
+
+        if (array_key_exists('notes', $input)) {
+            $trimmedNotes = $input['notes'] !== null ? trim((string) $input['notes']) : '';
+            if (mb_strlen($trimmedNotes) > 1000) {
+                $errors['notes'] = 'Notes must not exceed 1000 characters.';
+            } else {
+                $fieldsToUpdate['notes'] = $trimmedNotes !== '' ? $trimmedNotes : null;
+            }
+        }
+
+        if (array_key_exists('po_number', $input)) {
+            $poValidation = self::validatePoNumber($input['po_number']);
+            if (!$poValidation['ok']) {
+                $errors['po_number'] = $poValidation['error'];
+            } else {
+                $fieldsToUpdate['po_number'] = $poValidation['value'];
+            }
+        }
+
+        if (array_key_exists('requested_delivery_date', $input)) {
+            $dateValidation = self::validateRequestedDeliveryDate($input['requested_delivery_date']);
+            if (!$dateValidation['ok']) {
+                $errors['requested_delivery_date'] = $dateValidation['error'];
+            } else {
+                $fieldsToUpdate['requested_delivery_date'] = $dateValidation['value'];
+            }
+        }
+
+        if ($errors !== []) {
+            $firstError = reset($errors);
+            return [
+                'ok' => false,
+                'status' => 422,
+                'message' => is_string($firstError) ? $firstError : 'Invalid order details.',
+                'errors' => $errors,
+            ];
+        }
+
+        if ($fieldsToUpdate === []) {
+            return [
+                'ok' => false,
+                'status' => 422,
+                'message' => 'Provide at least one field to update (notes, po_number, or requested_delivery_date).',
+                'errors' => ['details' => 'No editable fields provided.'],
+            ];
+        }
+
+        $userId = (int) $authUser['id'];
+        $now = date('Y-m-d H:i:s');
+
+        $this->db->begin();
+        try {
+            $lockedOrder = $this->orderRepository->findByIdForUpdate($orderId);
+            if ($lockedOrder === null || (int) $lockedOrder['user_id'] !== $userId) {
+                $this->db->rollback();
+                return [
+                    'ok' => false,
+                    'status' => 404,
+                    'message' => 'Order not found.',
+                ];
+            }
+
+            $currentStatus = (string) $lockedOrder['status'];
+            if ($currentStatus !== 'pending') {
+                $this->db->rollback();
+                return [
+                    'ok' => false,
+                    'status' => 422,
+                    'message' => sprintf(
+                        'Order details can only be edited while an order is pending. Current status: %s.',
+                        self::formatStatusLabel($currentStatus)
+                    ),
+                    'errors' => ['status' => 'Order details can only be edited on pending orders.'],
+                ];
+            }
+
+            $this->orderRepository->updatePendingOrderDetails($orderId, $fieldsToUpdate, $now);
+
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollback();
+            throw $e;
+        }
+
+        $updatedOrder = $this->orderRepository->findCustomerOrderDetail($userId, $orderId);
+        if ($updatedOrder === null) {
+            throw new RuntimeException('Failed to reload updated order.');
+        }
+
+        return [
+            'ok' => true,
+            'status' => 200,
+            'message' => 'Order details updated.',
+            'order' => $updatedOrder,
+        ];
+    }
+
+    /**
+     * Validates an optional Purchase Order / reference number (max 64 chars).
+     *
+     * @return array{ok: true, value: ?string}|array{ok: false, error: string}
+     */
+    public static function validatePoNumber(mixed $raw): array
+    {
+        if ($raw === null) {
+            return ['ok' => true, 'value' => null];
+        }
+
+        if (!is_string($raw) && !is_int($raw) && !is_float($raw)) {
+            return ['ok' => false, 'error' => 'PO / Reference number must be text.'];
+        }
+
+        $trimmed = trim((string) $raw);
+        if ($trimmed === '') {
+            return ['ok' => true, 'value' => null];
+        }
+
+        if (mb_strlen($trimmed) > 64) {
+            return ['ok' => false, 'error' => 'PO / Reference number must not exceed 64 characters.'];
+        }
+
+        return ['ok' => true, 'value' => $trimmed];
+    }
+
+    /**
+     * Validates an optional requested delivery date (YYYY-MM-DD, today or later).
+     *
+     * @return array{ok: true, value: ?string}|array{ok: false, error: string}
+     */
+    public static function validateRequestedDeliveryDate(mixed $raw, ?string $today = null): array
+    {
+        if ($raw === null) {
+            return ['ok' => true, 'value' => null];
+        }
+
+        if (!is_string($raw)) {
+            return ['ok' => false, 'error' => 'Requested delivery date must be in YYYY-MM-DD format.'];
+        }
+
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return ['ok' => true, 'value' => null];
+        }
+
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed)) {
+            return ['ok' => false, 'error' => 'Requested delivery date must be in YYYY-MM-DD format.'];
+        }
+
+        [$year, $month, $day] = array_map('intval', explode('-', $trimmed));
+        if (!checkdate($month, $day, $year)) {
+            return ['ok' => false, 'error' => 'Requested delivery date is not a valid calendar date.'];
+        }
+
+        $referenceToday = $today ?? date('Y-m-d');
+        if ($trimmed < $referenceToday) {
+            return ['ok' => false, 'error' => 'Requested delivery date cannot be in the past.'];
+        }
+
+        return ['ok' => true, 'value' => $trimmed];
+    }
+
+    /**
+     * Builds optional HTML and plain-text snippets for PO # and Requested Delivery Date in emails.
+     *
+     * @param array<string, mixed> $order
+     * @return array{html: string, plain: string}
+     */
+    private function buildOrderReferenceEmailBlock(array $order): array
+    {
+        $poNumber = trim((string) ($order['po_number'] ?? ''));
+        $deliveryDate = trim((string) ($order['requested_delivery_date'] ?? ''));
+
+        if ($poNumber === '' && $deliveryDate === '') {
+            return ['html' => '', 'plain' => ''];
+        }
+
+        $htmlParts = [];
+        $plainParts = [];
+
+        if ($poNumber !== '') {
+            $safePo = htmlspecialchars($poNumber, ENT_QUOTES, 'UTF-8');
+            $htmlParts[] = "<strong>PO / Reference #:</strong> {$safePo}";
+            $plainParts[] = "PO #: {$poNumber}";
+        }
+
+        if ($deliveryDate !== '') {
+            $safeDate = htmlspecialchars($deliveryDate, ENT_QUOTES, 'UTF-8');
+            $htmlParts[] = "<strong>Requested Delivery Date:</strong> {$safeDate}";
+            $plainParts[] = "Requested Delivery: {$deliveryDate}";
+        }
+
+        return [
+            'html' => '<p style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:10px 12px;margin:12px 0;font-size:13px;color:#064e3b;">'
+                . implode(' &nbsp;&middot;&nbsp; ', $htmlParts)
+                . '</p>',
+            'plain' => ' ' . implode(' | ', $plainParts) . '.',
         ];
     }
 

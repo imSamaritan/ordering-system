@@ -135,7 +135,7 @@ $base = $basePath ?? '';
         @submit.prevent="applyFilters()"
         class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs"
     >
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
             <div>
                 <label for="filter-date-from" class="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">Date From</label>
                 <input
@@ -163,6 +163,17 @@ $base = $basePath ?? '';
                     type="text"
                     x-model="orderNumberFilter"
                     placeholder="e.g. ORD-2026-"
+                    class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                >
+            </div>
+
+            <div>
+                <label for="filter-po-number" class="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">PO / Reference #</label>
+                <input
+                    id="filter-po-number"
+                    type="text"
+                    x-model="poNumberFilter"
+                    placeholder="e.g. PO-2026-"
                     class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
                 >
             </div>
@@ -266,6 +277,10 @@ $base = $basePath ?? '';
                                 <div class="min-w-0">
                                     <div class="font-mono text-sm font-bold text-stone-900 dark:text-stone-100 truncate" x-text="order.order_number"></div>
                                     <div class="text-xs text-stone-500 dark:text-stone-400 mt-0.5" x-text="order.ordered_at"></div>
+                                    <div x-show="order.po_number || order.requested_delivery_date" class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[11px] text-emerald-800 dark:text-emerald-300">
+                                        <span x-show="order.po_number" class="font-mono font-semibold" x-text="'PO: ' + order.po_number"></span>
+                                        <span x-show="order.requested_delivery_date" x-text="'Delivery: ' + order.requested_delivery_date"></span>
+                                    </div>
                                 </div>
                             </label>
                             <span
@@ -340,8 +355,14 @@ $base = $basePath ?? '';
                                         class="rounded border-stone-300 dark:border-stone-600 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                                     >
                                 </td>
-                                <td class="px-4 py-3.5 font-mono font-semibold text-stone-900 dark:text-stone-100 whitespace-nowrap" x-text="order.order_number"></td>
-                                <td class="px-4 py-3.5 text-stone-600 dark:text-stone-400 whitespace-nowrap" x-text="order.ordered_at"></td>
+                                <td class="px-4 py-3.5 whitespace-nowrap">
+                                    <div class="font-mono font-semibold text-stone-900 dark:text-stone-100" x-text="order.order_number"></div>
+                                    <div x-show="order.po_number" class="text-[11px] font-mono text-emerald-800 dark:text-emerald-300 mt-0.5" x-text="'PO: ' + order.po_number"></div>
+                                </td>
+                                <td class="px-4 py-3.5 text-stone-600 dark:text-stone-400 whitespace-nowrap">
+                                    <div x-text="order.ordered_at"></div>
+                                    <div x-show="order.requested_delivery_date" class="text-[11px] font-medium text-emerald-800 dark:text-emerald-300 mt-0.5" x-text="'Delivery: ' + order.requested_delivery_date"></div>
+                                </td>
                                 <td class="px-4 py-3.5 whitespace-nowrap">
                                     <span
                                         class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border"
@@ -586,38 +607,184 @@ $base = $basePath ?? '';
                             <div class="text-lg font-bold text-emerald-900 dark:text-emerald-400" x-text="formatPrice(activeOrder.total_amount)"></div>
                         </div>
 
-                        <!-- Delivery Notes (Editable while Pending, Read-only otherwise) -->
+                        <!-- 4-Step Visual Fulfillment Progress Stepper -->
+                        <template x-if="activeOrderProgress">
+                            <div
+                                data-order-progress-stepper="true"
+                                class="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/50 p-3.5 sm:p-4 space-y-3"
+                            >
+                                <div class="flex items-center justify-between gap-2">
+                                    <h4 class="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                                        Fulfillment Progress
+                                    </h4>
+                                    <span
+                                        x-show="activeOrderProgress.terminalStatus"
+                                        class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold border"
+                                        :class="activeOrderProgress.terminalStatus === 'declined'
+                                            ? 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800/80'
+                                            : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'"
+                                        x-text="activeOrderProgress.terminalLabel"
+                                    ></span>
+                                </div>
+
+                                <ol class="grid grid-cols-2 sm:grid-cols-4 gap-3 relative" aria-label="Order fulfillment progress">
+                                    <template x-for="(step, idx) in activeOrderProgress.steps" :key="step.key">
+                                        <li class="relative flex flex-col items-start sm:items-center sm:text-center gap-1.5">
+                                            <!-- Horizontal connector on desktop -->
+                                            <div
+                                                x-show="idx < activeOrderProgress.steps.length - 1"
+                                                aria-hidden="true"
+                                                class="hidden sm:block absolute top-3.5 left-[calc(50%+1rem)] right-[calc(-50%+1rem)] h-0.5 rounded-full transition-colors"
+                                                :class="idx < activeOrderProgress.completedConnectors
+                                                    ? 'bg-emerald-600 dark:bg-emerald-500'
+                                                    : 'bg-stone-200 dark:bg-stone-700'"
+                                            ></div>
+
+                                            <div class="flex items-center gap-2 sm:flex-col sm:gap-1.5">
+                                                <span
+                                                    class="relative z-10 w-7 h-7 rounded-full inline-flex items-center justify-center text-xs font-bold border-2 transition-colors shrink-0"
+                                                    :class="{
+                                                        'bg-emerald-600 border-emerald-600 text-white dark:bg-emerald-500 dark:border-emerald-500': step.state === 'completed',
+                                                        'bg-white dark:bg-stone-900 border-emerald-600 dark:border-emerald-400 text-emerald-700 dark:text-emerald-300 ring-4 ring-emerald-500/15': step.state === 'current',
+                                                        'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-400 dark:text-stone-500': step.state === 'upcoming'
+                                                    }"
+                                                >
+                                                    <template x-if="step.state === 'completed'">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                                                        </svg>
+                                                    </template>
+                                                    <template x-if="step.state !== 'completed'">
+                                                        <span x-text="idx + 1"></span>
+                                                    </template>
+                                                </span>
+                                                <div class="min-w-0">
+                                                    <div
+                                                        class="text-xs font-semibold leading-tight"
+                                                        :class="{
+                                                            'text-emerald-900 dark:text-emerald-300': step.state === 'completed' || step.state === 'current',
+                                                            'text-stone-400 dark:text-stone-500': step.state === 'upcoming'
+                                                        }"
+                                                        x-text="step.label"
+                                                    ></div>
+                                                    <div
+                                                        x-show="step.timestamp"
+                                                        class="text-[10px] font-mono text-stone-500 dark:text-stone-400 mt-0.5 leading-tight"
+                                                        x-text="step.timestamp"
+                                                    ></div>
+                                                </div>
+                                            </div>
+                                        </li>
+                                    </template>
+                                </ol>
+
+                                <!-- Terminal Callout (Declined / Cancelled) -->
+                                <template x-if="activeOrderProgress.terminalStatus">
+                                    <div
+                                        data-order-terminal-banner="true"
+                                        class="rounded-lg border px-3 py-2 text-xs space-y-0.5"
+                                        :class="activeOrderProgress.terminalStatus === 'declined'
+                                            ? 'bg-red-50/80 border-red-200 text-red-800 dark:bg-red-950/50 dark:border-red-900/80 dark:text-red-200'
+                                            : 'bg-slate-100/80 border-slate-300 text-slate-800 dark:bg-slate-800/70 dark:border-slate-700 dark:text-slate-200'"
+                                    >
+                                        <div class="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                                            <span x-text="activeOrderProgress.terminalLabel"></span>
+                                            <span
+                                                x-show="activeOrderProgress.terminalTimestamp"
+                                                class="font-mono text-[11px] font-normal opacity-80"
+                                                x-text="activeOrderProgress.terminalTimestamp"
+                                            ></span>
+                                        </div>
+                                        <p
+                                            x-show="activeOrderProgress.terminalNote"
+                                            class="text-[11px] opacity-90"
+                                            x-text="activeOrderProgress.terminalNote"
+                                        ></p>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+
+                        <!-- Order Details: PO #, Requested Delivery Date & Notes (Editable strictly while Pending) -->
                         <template x-if="activeOrder.status === 'pending'">
                             <div class="rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 p-3.5 space-y-2.5">
                                 <div class="flex items-center justify-between gap-2">
-                                    <span class="text-xs font-semibold text-stone-900 dark:text-stone-100">Delivery Notes</span>
+                                    <span class="text-xs font-semibold text-stone-900 dark:text-stone-100">Order Reference, Delivery Schedule &amp; Notes</span>
                                     <button
                                         x-show="!editingNotes"
                                         type="button"
                                         @click="startEditingNotes()"
+                                        data-edit-order-details="true"
                                         class="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-300 cursor-pointer"
                                     >
-                                        <span x-text="activeOrder.notes ? 'Edit Notes' : '+ Add Delivery Notes'"></span>
+                                        <span x-text="(activeOrder.notes || activeOrder.po_number || activeOrder.requested_delivery_date) ? 'Edit Details' : '+ Add Details'"></span>
                                     </button>
                                 </div>
 
                                 <template x-if="!editingNotes">
-                                    <p
-                                        class="text-xs leading-relaxed"
-                                        :class="activeOrder.notes ? 'text-stone-700 dark:text-stone-300' : 'text-stone-400 dark:text-stone-500 italic'"
-                                        x-text="activeOrder.notes || 'No delivery notes added yet. You can add gate or delivery instructions while this order is pending.'"
-                                    ></p>
+                                    <div class="space-y-2 text-xs">
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            <div class="rounded-md bg-white dark:bg-stone-900/80 border border-stone-200/80 dark:border-stone-700/80 px-2.5 py-1.5">
+                                                <div class="text-[10px] uppercase tracking-wider font-semibold text-stone-400 dark:text-stone-500">PO / Reference #</div>
+                                                <div
+                                                    class="mt-0.5 font-mono"
+                                                    :class="activeOrder.po_number ? 'text-stone-900 dark:text-stone-100 font-semibold' : 'text-stone-400 dark:text-stone-500 italic'"
+                                                    x-text="activeOrder.po_number || 'Not specified'"
+                                                ></div>
+                                            </div>
+                                            <div class="rounded-md bg-white dark:bg-stone-900/80 border border-stone-200/80 dark:border-stone-700/80 px-2.5 py-1.5">
+                                                <div class="text-[10px] uppercase tracking-wider font-semibold text-stone-400 dark:text-stone-500">Requested Delivery Date</div>
+                                                <div
+                                                    class="mt-0.5"
+                                                    :class="activeOrder.requested_delivery_date ? 'text-stone-900 dark:text-stone-100 font-semibold' : 'text-stone-400 dark:text-stone-500 italic'"
+                                                    x-text="activeOrder.requested_delivery_date || 'Not specified'"
+                                                ></div>
+                                            </div>
+                                        </div>
+                                        <p
+                                            class="leading-relaxed"
+                                            :class="activeOrder.notes ? 'text-stone-700 dark:text-stone-300' : 'text-stone-400 dark:text-stone-500 italic'"
+                                            x-text="activeOrder.notes || 'No delivery notes added yet. You can edit PO #, delivery date, and gate instructions while this order is pending.'"
+                                        ></p>
+                                    </div>
                                 </template>
 
                                 <template x-if="editingNotes">
                                     <form @submit.prevent="saveOrderNotes()" class="space-y-2.5">
-                                        <textarea
-                                            x-model="notesDraft"
-                                            rows="3"
-                                            maxlength="1000"
-                                            placeholder="Add delivery gate code, preferred drop-off instructions, or packing notes..."
-                                            class="w-full rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 px-3 py-2 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
-                                        ></textarea>
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            <div>
+                                                <label for="edit-order-po-number" class="block text-[11px] font-semibold text-stone-600 dark:text-stone-400 mb-1">PO / Reference #</label>
+                                                <input
+                                                    id="edit-order-po-number"
+                                                    type="text"
+                                                    maxlength="64"
+                                                    x-model="poNumberDraft"
+                                                    placeholder="e.g. PO-2026-0042"
+                                                    class="w-full rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                                                >
+                                            </div>
+                                            <div>
+                                                <label for="edit-order-delivery-date" class="block text-[11px] font-semibold text-stone-600 dark:text-stone-400 mb-1">Requested Delivery Date</label>
+                                                <input
+                                                    id="edit-order-delivery-date"
+                                                    type="date"
+                                                    :min="minDeliveryDate"
+                                                    x-model="requestedDeliveryDateDraft"
+                                                    class="w-full rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 px-3 py-1.5 text-xs text-stone-900 dark:text-stone-100 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                                                >
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label for="edit-order-notes" class="block text-[11px] font-semibold text-stone-600 dark:text-stone-400 mb-1">Delivery Notes</label>
+                                            <textarea
+                                                id="edit-order-notes"
+                                                x-model="notesDraft"
+                                                rows="3"
+                                                maxlength="1000"
+                                                placeholder="Add delivery gate code, preferred drop-off instructions, or packing notes..."
+                                                class="w-full rounded-lg border border-stone-300 dark:border-stone-600 bg-white dark:bg-stone-900 px-3 py-2 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                                            ></textarea>
+                                        </div>
                                         <div class="flex flex-wrap items-center justify-between gap-2">
                                             <span class="text-[11px] text-stone-400 dark:text-stone-500">
                                                 <span x-text="notesDraft.length"></span>/1000 characters
@@ -636,7 +803,7 @@ $base = $basePath ?? '';
                                                     :disabled="savingNotes"
                                                     class="rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                                                 >
-                                                    <span x-text="savingNotes ? 'Saving...' : 'Save Notes'"></span>
+                                                    <span x-text="savingNotes ? 'Saving...' : 'Save Details'"></span>
                                                 </button>
                                             </div>
                                         </div>
@@ -645,10 +812,22 @@ $base = $basePath ?? '';
                             </div>
                         </template>
 
-                        <template x-if="activeOrder.status !== 'pending' && activeOrder.notes">
-                            <div class="rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 px-3.5 py-2.5 text-xs text-stone-700 dark:text-stone-300">
-                                <span class="font-semibold text-stone-900 dark:text-stone-100">Order Notes:</span>
-                                <span x-text="activeOrder.notes"></span>
+                        <template x-if="activeOrder.status !== 'pending' && (activeOrder.po_number || activeOrder.requested_delivery_date || activeOrder.notes)">
+                            <div class="rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 px-3.5 py-2.5 text-xs text-stone-700 dark:text-stone-300 space-y-1.5">
+                                <div x-show="activeOrder.po_number || activeOrder.requested_delivery_date" class="flex flex-wrap items-center gap-x-5 gap-y-1">
+                                    <div x-show="activeOrder.po_number">
+                                        <span class="font-semibold text-stone-900 dark:text-stone-100">PO / Reference #:</span>
+                                        <span class="font-mono" x-text="activeOrder.po_number"></span>
+                                    </div>
+                                    <div x-show="activeOrder.requested_delivery_date">
+                                        <span class="font-semibold text-stone-900 dark:text-stone-100">Requested Delivery Date:</span>
+                                        <span x-text="activeOrder.requested_delivery_date"></span>
+                                    </div>
+                                </div>
+                                <div x-show="activeOrder.notes">
+                                    <span class="font-semibold text-stone-900 dark:text-stone-100">Order Notes:</span>
+                                    <span x-text="activeOrder.notes"></span>
+                                </div>
                             </div>
                         </template>
 

@@ -527,6 +527,30 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
                     <span class="font-mono text-emerald-900 dark:text-emerald-400" x-text="formatPrice($store.cart.subtotal)"></span>
                 </div>
 
+                <div x-show="$store.cart.items.length > 0" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label for="order-po-number" class="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">PO / Reference # (optional)</label>
+                        <input
+                            id="order-po-number"
+                            type="text"
+                            maxlength="64"
+                            x-model="poNumber"
+                            placeholder="e.g. PO-2026-0042"
+                            class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-base sm:text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        >
+                    </div>
+                    <div>
+                        <label for="order-delivery-date" class="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Requested Delivery Date</label>
+                        <input
+                            id="order-delivery-date"
+                            type="date"
+                            :min="minDeliveryDate"
+                            x-model="requestedDeliveryDate"
+                            class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-base sm:text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                        >
+                    </div>
+                </div>
+
                 <div x-show="$store.cart.items.length > 0">
                     <label for="order-notes" class="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Delivery / Packing Notes (optional)</label>
                     <textarea

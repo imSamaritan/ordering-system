@@ -1,9 +1,11 @@
 import { apiRequest, formatCurrency, getBasePath } from '../shared/api.js';
+import { buildOrderProgress, getLocalTodayDateString } from '../shared/orderProgress.js';
 import type {
   CartItem,
   CustomerOrdersSummary,
   Order,
   OrderItem,
+  OrderProgressSummary,
   OrderTemplate,
   OrderTemplateItem,
   OrderTemplateLoadItem,
@@ -70,6 +72,7 @@ export interface CustomerDashboardComponent {
   dateFrom: string;
   dateTo: string;
   orderNumberFilter: string;
+  poNumberFilter: string;
   statusFilter: string;
   detailModalOpen: boolean;
   detailLoading: boolean;
@@ -80,6 +83,8 @@ export interface CustomerDashboardComponent {
   pendingReorderPreview: ReorderPreviewPayload | null;
   editingNotes: boolean;
   notesDraft: string;
+  poNumberDraft: string;
+  requestedDeliveryDateDraft: string;
   savingNotes: boolean;
   cancelModalOpen: boolean;
   cancelReason: string;
@@ -117,6 +122,8 @@ export interface CustomerDashboardComponent {
   get selectedTotalSpend(): number;
   get activePipelineCount(): number;
   get editTemplateEstimatedTotal(): number;
+  get minDeliveryDate(): string;
+  get activeOrderProgress(): OrderProgressSummary | null;
   openOrderDetail(orderId: number): Promise<void>;
   closeOrderDetail(): void;
   startEditingNotes(): void;
@@ -164,6 +171,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     dateFrom: '',
     dateTo: '',
     orderNumberFilter: '',
+    poNumberFilter: '',
     statusFilter: 'all',
     detailModalOpen: false,
     detailLoading: false,
@@ -174,6 +182,8 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     pendingReorderPreview: null,
     editingNotes: false,
     notesDraft: '',
+    poNumberDraft: '',
+    requestedDeliveryDateDraft: '',
     savingNotes: false,
     cancelModalOpen: false,
     cancelReason: '',
@@ -248,6 +258,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       if (this.orderNumberFilter.trim() !== '') {
         params.set('order_number', this.orderNumberFilter.trim());
       }
+      if (this.poNumberFilter.trim() !== '') {
+        params.set('po_number', this.poNumberFilter.trim());
+      }
       if (this.statusFilter !== '' && this.statusFilter !== 'all') {
         params.set('status', this.statusFilter);
       }
@@ -301,6 +314,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.dateFrom = '';
       this.dateTo = '';
       this.orderNumberFilter = '';
+      this.poNumberFilter = '';
       this.statusFilter = 'all';
       await this.loadOrders();
     },
@@ -364,6 +378,17 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       return cents / 100;
     },
 
+    get minDeliveryDate(): string {
+      return getLocalTodayDateString();
+    },
+
+    get activeOrderProgress(): OrderProgressSummary | null {
+      if (!this.activeOrder) {
+        return null;
+      }
+      return buildOrderProgress(this.activeOrder);
+    },
+
     async openOrderDetail(orderId: number): Promise<void> {
       this.detailModalOpen = true;
       this.detailLoading = true;
@@ -371,6 +396,8 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.activeOrder = null;
       this.editingNotes = false;
       this.notesDraft = '';
+      this.poNumberDraft = '';
+      this.requestedDeliveryDateDraft = '';
       this.cancelModalOpen = false;
       this.cancelReason = '';
 
@@ -394,6 +421,8 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.detailError = '';
       this.editingNotes = false;
       this.notesDraft = '';
+      this.poNumberDraft = '';
+      this.requestedDeliveryDateDraft = '';
       this.cancelModalOpen = false;
       this.cancelReason = '';
       this.saveOrderTemplateModalOpen = false;
@@ -725,12 +754,16 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
       this.notesDraft = this.activeOrder.notes ?? '';
+      this.poNumberDraft = this.activeOrder.po_number ?? '';
+      this.requestedDeliveryDateDraft = this.activeOrder.requested_delivery_date ?? '';
       this.editingNotes = true;
     },
 
     cancelEditingNotes(): void {
       this.editingNotes = false;
       this.notesDraft = '';
+      this.poNumberDraft = '';
+      this.requestedDeliveryDateDraft = '';
     },
 
     async saveOrderNotes(): Promise<void> {
@@ -743,31 +776,42 @@ export function customerDashboardPage(): CustomerDashboardComponent {
 
       try {
         const res = await apiRequest<CustomerOrderMutationPayload>(
-          `/customer/orders/${this.activeOrder.id}/notes`,
+          `/customer/orders/${this.activeOrder.id}/details`,
           {
             method: 'PATCH',
             body: JSON.stringify({
               notes: this.notesDraft.trim(),
+              po_number: this.poNumberDraft.trim() || null,
+              requested_delivery_date: this.requestedDeliveryDateDraft.trim() || null,
             }),
           }
         );
 
         if (!res.success || !res.data?.order) {
-          toast.push(res.message ?? 'Could not update delivery notes.', 'error');
+          toast.push(res.message ?? 'Could not update order details.', 'error');
           return;
         }
 
         this.activeOrder = res.data.order;
         this.editingNotes = false;
         this.notesDraft = '';
-        toast.push(res.data.message || 'Delivery notes updated.', 'success');
+        this.poNumberDraft = '';
+        this.requestedDeliveryDateDraft = '';
+        toast.push(res.data.message || 'Order details updated.', 'success');
 
         const updatedOrder = res.data.order;
         this.orders = this.orders.map((o) =>
-          o.id === updatedOrder.id ? { ...o, notes: updatedOrder.notes } : o
+          o.id === updatedOrder.id
+            ? {
+                ...o,
+                notes: updatedOrder.notes,
+                po_number: updatedOrder.po_number ?? null,
+                requested_delivery_date: updatedOrder.requested_delivery_date ?? null,
+              }
+            : o
         );
       } catch {
-        toast.push('Network error while updating delivery notes.', 'error');
+        toast.push('Network error while updating order details.', 'error');
       } finally {
         this.savingNotes = false;
       }
@@ -961,6 +1005,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         }
         if (this.orderNumberFilter.trim() !== '') {
           params.set('order_number', this.orderNumberFilter.trim());
+        }
+        if (this.poNumberFilter.trim() !== '') {
+          params.set('po_number', this.poNumberFilter.trim());
         }
       }
 
