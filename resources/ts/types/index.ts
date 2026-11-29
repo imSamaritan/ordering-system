@@ -16,12 +16,7 @@ export interface ThemeDefinition {
 }
 
 export type OrderStatus =
-  | 'pending'
-  | 'received'
-  | 'in_progress'
-  | 'delivered'
-  | 'declined'
-  | 'cancelled';
+  'pending' | 'received' | 'in_progress' | 'delivered' | 'declined' | 'cancelled';
 
 export interface User {
   id: number;

@@ -26,8 +26,8 @@ final class ThemeSupportTest extends TestCase
         $this->assertStringContainsString('bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100', $layout);
 
         // Zero-FOUC inline boot script
-        $this->assertStringContainsString("fresh_produce_theme_preference", $layout);
-        $this->assertStringContainsString("prefers-color-scheme: dark", $layout);
+        $this->assertStringContainsString('fresh_produce_theme_preference', $layout);
+        $this->assertStringContainsString('prefers-color-scheme: dark', $layout);
 
         // Desktop & mobile theme switchers + extensible mode list
         $this->assertStringContainsString('data-theme-toggle="desktop"', $layout);

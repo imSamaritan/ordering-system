@@ -20,9 +20,14 @@ use Slim\Routing\RouteCollectorProxy;
 use Slim\Views\PhpRenderer;
 
 return static function (App $app): void {
-    $app->get('/', function (Request $request, Response $response): Response {
+    $container = $app->getContainer();
+    if ($container === null) {
+        throw new RuntimeException('DI container is not configured on the Slim application.');
+    }
+
+    $app->get('/', function (Request $request, Response $response) use ($container): Response {
         /** @var PhpRenderer $view */
-        $view = $this->get(PhpRenderer::class);
+        $view = $container->get(PhpRenderer::class);
 
         return $view->render($response, 'home.php', [
             'title' => 'Fresh Produce Storefront',
@@ -50,12 +55,12 @@ return static function (App $app): void {
         ->add(new RoleMiddleware('supplier'))
         ->add(JwtCookieAuthMiddleware::class);
 
-    $app->group('/api/v1', function (RouteCollectorProxy $group): void {
-        $group->get('/health', function (Request $request, Response $response): Response {
+    $app->group('/api/v1', function (RouteCollectorProxy $group) use ($container): void {
+        $group->get('/health', function (Request $request, Response $response) use ($container): Response {
             /** @var array<string, mixed> $settings */
-            $settings = $this->get('settings');
+            $settings = $container->get('settings');
             /** @var Connection $db */
-            $db = $this->get(Connection::class);
+            $db = $container->get(Connection::class);
 
             $dbStatus = 'ok';
             try {

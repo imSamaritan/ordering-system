@@ -1,8 +1,8 @@
 import Alpine from 'alpinejs';
-import { createAuthStore, type AuthStore } from './authStore.js';
+import { createAuthStore } from './authStore.js';
 import { cartDrawer } from './cartDrawer.js';
-import { createCartStore, type CartStore } from './cartStore.js';
-import { createThemeStore, type ThemeStore } from './themeStore.js';
+import { createCartStore } from './cartStore.js';
+import { createThemeStore } from './themeStore.js';
 import { createToastStore } from './toast.js';
 
 declare global {
@@ -20,11 +20,11 @@ Alpine.store('toast', createToastStore());
 Alpine.data('cartDrawer', cartDrawer);
 
 document.addEventListener('DOMContentLoaded', () => {
-  const theme = Alpine.store('theme') as ThemeStore;
+  const theme = Alpine.store('theme');
   theme.init();
   Alpine.start();
-  const cart = Alpine.store('cart') as CartStore;
+  const cart = Alpine.store('cart');
   cart.init();
-  const auth = Alpine.store('auth') as AuthStore;
+  const auth = Alpine.store('auth');
   void auth.init();
 });

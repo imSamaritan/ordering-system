@@ -144,9 +144,7 @@ export function createCartStore(): CartStore {
         let maxTenths: number | undefined;
         if (incoming.maxStock !== undefined) {
           const rawStockTenths = Math.floor(Math.round(incoming.maxStock * 10 * 100) / 100);
-          maxTenths = incoming.allowDecimal
-            ? rawStockTenths
-            : Math.floor(rawStockTenths / 10) * 10;
+          maxTenths = incoming.allowDecimal ? rawStockTenths : Math.floor(rawStockTenths / 10) * 10;
         }
 
         const normalizedIncomingTenths = incoming.allowDecimal

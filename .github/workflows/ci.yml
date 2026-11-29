@@ -1,0 +1,111 @@
+name: CI Guardrails
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend (ESLint, Prettier, TS, Alpine, Vitest, Build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: ESLint (type-checked)
+        run: npm run lint:js
+
+      - name: Prettier formatting check
+        run: npm run format:check
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Alpine.js contract & XSS guard
+        run: npm run check:alpine
+
+      - name: Frontend unit tests (Vitest)
+        run: npm run test:js
+
+      - name: Production asset build
+        run: npm run build:prod
+
+      - name: npm security audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
+  backend:
+    name: Backend (Pint, PHPStan, PHPUnit, Audits)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: ordering_system
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      APP_ENV: local
+      APP_DEBUG: 'true'
+      APP_URL: http://127.0.0.1
+      APP_BASE_PATH: ''
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_NAME: ordering_system
+      DB_USER: root
+      DB_PASS: root
+      DB_CHARSET: utf8mb4
+      JWT_SECRET: ci-test-secret-key-that-is-at-least-64-characters-long-for-phpunit-1234
+      MAIL_DRY_RUN: 'true'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mysqli, mbstring, gd, dom, xml, openssl, fileinfo, json
+          coverage: none
+
+      - name: Validate composer.json
+        run: composer validate --strict --no-check-publish
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Composer security audit
+        run: composer audit --no-interaction
+
+      - name: Laravel Pint code style check
+        run: composer cs:check
+
+      - name: PHPStan static analysis (Level 6)
+        run: composer analyse
+
+      - name: Run Phinx migrations
+        run: composer migrate
+
+      - name: Run backend preflight & PHPUnit suite
+        run: php scripts/preflight.php --backend-only --skip-audit

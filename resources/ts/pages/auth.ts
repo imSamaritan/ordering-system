@@ -1,7 +1,5 @@
 import { apiRequest, getBasePath } from '../shared/api.js';
-import type { AuthStore } from '../shared/authStore.js';
-import type { ToastStore } from '../shared/toast.js';
-import type { User, UserRole } from '../types/index.js';
+import type { User } from '../types/index.js';
 
 interface LoginResponse {
   message: string;
@@ -30,6 +28,10 @@ interface ResetPasswordResponse {
   message: string;
 }
 
+function emptyFieldErrors(): Record<string, string> {
+  return {};
+}
+
 function registerAuthComponents(): void {
   const Alpine = window.Alpine;
   if (!Alpine) return;
@@ -39,7 +41,7 @@ function registerAuthComponents(): void {
     password: '',
     submitting: false,
     error: '',
-    fieldErrors: {} as Record<string, string>,
+    fieldErrors: emptyFieldErrors(),
     showResend: false,
     resending: false,
     resendMessage: '',
@@ -71,9 +73,9 @@ function registerAuthComponents(): void {
           return;
         }
 
-        const authStore = Alpine.store('auth') as AuthStore;
+        const authStore = Alpine.store('auth');
         authStore.user = res.data.user;
-        const toast = Alpine.store('toast') as ToastStore;
+        const toast = Alpine.store('toast');
         toast.push('Welcome back, ' + res.data.user.contact_name + '!', 'success');
 
         const base = getBasePath();
@@ -116,7 +118,7 @@ function registerAuthComponents(): void {
   }));
 
   Alpine.data('registerForm', () => ({
-    role: 'customer' as Extract<UserRole, 'customer' | 'company'>,
+    role: 'customer',
     company_name: '',
     contact_name: '',
     email: '',
@@ -126,7 +128,7 @@ function registerAuthComponents(): void {
     confirm_password: '',
     submitting: false,
     error: '',
-    fieldErrors: {} as Record<string, string>,
+    fieldErrors: emptyFieldErrors(),
     successMessage: '',
     debugVerifyUrl: '',
 
@@ -166,9 +168,12 @@ function registerAuthComponents(): void {
         if (res.data.debug_verify_url) {
           this.debugVerifyUrl = res.data.debug_verify_url;
         }
-        const toast = Alpine.store('toast') as ToastStore;
+        const toast = Alpine.store('toast');
         if (res.data.email_sent === false) {
-          toast.push('Account created, but the verification email could not be sent right now.', 'error');
+          toast.push(
+            'Account created, but the verification email could not be sent right now.',
+            'error'
+          );
         } else {
           toast.push('Account created! Please verify your email.', 'success');
         }
@@ -237,7 +242,7 @@ function registerAuthComponents(): void {
           if (res.data.debug_reset_url) {
             this.debugResetUrl = res.data.debug_reset_url;
           }
-          const toast = Alpine.store('toast') as ToastStore;
+          const toast = Alpine.store('toast');
           toast.push('Reset instructions sent if the account exists.', 'success');
         } else {
           this.error = res.message ?? 'Unable to process your request right now.';
@@ -251,12 +256,12 @@ function registerAuthComponents(): void {
   }));
 
   Alpine.data('resetPasswordForm', (token: unknown = '') => ({
-    token: typeof token === 'string' ? token : String(token ?? ''),
+    token: typeof token === 'string' ? token : '',
     password: '',
     confirm_password: '',
     submitting: false,
     error: '',
-    fieldErrors: {} as Record<string, string>,
+    fieldErrors: emptyFieldErrors(),
     successMessage: '',
 
     async submit(): Promise<void> {
@@ -293,7 +298,7 @@ function registerAuthComponents(): void {
         this.successMessage = res.data.message;
         this.password = '';
         this.confirm_password = '';
-        const toast = Alpine.store('toast') as ToastStore;
+        const toast = Alpine.store('toast');
         toast.push('Password updated! You can now sign in.', 'success');
       } catch {
         this.error = 'Network error. Please try again.';

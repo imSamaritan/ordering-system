@@ -1,0 +1,11 @@
+public/assets/
+vendor/
+node_modules/
+dist/
+coverage/
+cpanel-production/
+package-lock.json
+composer.json
+composer.lock
+*.min.js
+*.min.css

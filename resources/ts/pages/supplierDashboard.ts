@@ -1,5 +1,4 @@
 import { apiRequest, formatCurrency, getBasePath } from '../shared/api.js';
-import type { ToastStore } from '../shared/toast.js';
 import type {
   Category,
   Order,
@@ -159,7 +158,7 @@ export interface SupplierDashboardComponent {
   // Order detail & status methods
   openOrderModal(orderId: number): Promise<void>;
   closeOrderModal(): void;
-  allowedNextStatuses(status: OrderStatus | string): OrderStatus[];
+  allowedNextStatuses(status: string): OrderStatus[];
   transitionOrder(nextStatus: OrderStatus): Promise<void>;
 
   // Inventory CRUD methods
@@ -175,8 +174,8 @@ export interface SupplierDashboardComponent {
   formatPrice(amount: number): string;
   formatQty(item: OrderItem): string;
   productImageUrl(imagePath: string | null): string;
-  statusLabel(status: OrderStatus | string): string;
-  statusBadgeClass(status: OrderStatus | string): string;
+  statusLabel(status: string): string;
+  statusBadgeClass(status: string): string;
   transitionButtonClass(status: OrderStatus): string;
 }
 
@@ -356,7 +355,7 @@ export function supplierDashboardPage(
       this.statusNote = '';
     },
 
-    allowedNextStatuses(status: OrderStatus | string): OrderStatus[] {
+    allowedNextStatuses(status: string): OrderStatus[] {
       return ALLOWED_TRANSITIONS[status as OrderStatus] ?? [];
     },
 
@@ -375,7 +374,7 @@ export function supplierDashboardPage(
       }
 
       this.updatingStatus = true;
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const toast = window.Alpine.store('toast');
 
       try {
         const res = await apiRequest<OrderStatusUpdatePayload>(
@@ -489,12 +488,10 @@ export function supplierDashboardPage(
 
       this.savingProduct = true;
       this.productFormErrors = {};
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const toast = window.Alpine.store('toast');
 
       const isEdit = this.productForm.id !== null;
-      const endpoint = isEdit
-        ? `/supplier/products/${this.productForm.id}`
-        : '/supplier/products';
+      const endpoint = isEdit ? `/supplier/products/${this.productForm.id}` : '/supplier/products';
       const method = isEdit ? 'PATCH' : 'POST';
 
       const payload: Record<string, unknown> = {
@@ -533,7 +530,7 @@ export function supplierDashboardPage(
     },
 
     async toggleProductActive(product: Product): Promise<void> {
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const toast = window.Alpine.store('toast');
       try {
         const res = await apiRequest<ProductMutationPayload>(`/supplier/products/${product.id}`, {
           method: 'PATCH',
@@ -564,7 +561,7 @@ export function supplierDashboardPage(
       }
 
       this.deletingProductId = product.id;
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const toast = window.Alpine.store('toast');
 
       try {
         const res = await apiRequest<ProductDeletePayload>(`/supplier/products/${product.id}`, {
@@ -607,7 +604,7 @@ export function supplierDashboardPage(
       return `${getBasePath()}/${imagePath.replace(/^\/+/, '')}`;
     },
 
-    statusLabel(status: OrderStatus | string): string {
+    statusLabel(status: string): string {
       switch (status) {
         case 'delivered':
           return 'Delivered';
@@ -624,7 +621,7 @@ export function supplierDashboardPage(
       }
     },
 
-    statusBadgeClass(status: OrderStatus | string): string {
+    statusBadgeClass(status: string): string {
       switch (status) {
         case 'delivered':
           return 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/80';

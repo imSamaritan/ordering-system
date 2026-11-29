@@ -5,20 +5,36 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "lint:js": "eslint .",
+    "lint:js:fix": "eslint . --fix",
+    "format:check": "prettier --check \"resources/**/*.{ts,css}\" \"tests/ts/**/*.ts\" \"*.json\"",
+    "format": "prettier --write \"resources/**/*.{ts,css}\" \"tests/ts/**/*.ts\" \"*.json\"",
+    "check:alpine": "node scripts/check-alpine.mjs",
+    "test:js": "vitest run",
+    "test:js:watch": "vitest",
     "build:css": "tailwindcss -i ./resources/css/app.css -o ./public/assets/css/app.css --minify",
     "build:js": "esbuild resources/ts/shared/index.ts resources/ts/pages/auth.ts resources/ts/pages/storefront.ts resources/ts/pages/customerDashboard.ts resources/ts/pages/supplierDashboard.ts --bundle --format=esm --outdir=public/assets/js --outbase=resources/ts --sourcemap --minify",
     "build:js:prod": "esbuild resources/ts/shared/index.ts resources/ts/pages/auth.ts resources/ts/pages/storefront.ts resources/ts/pages/customerDashboard.ts resources/ts/pages/supplierDashboard.ts --bundle --format=esm --outdir=public/assets/js --outbase=resources/ts --minify",
     "build": "npm run build:css && npm run build:js",
     "build:prod": "npm run build:css && npm run build:js:prod",
+    "check": "npm run lint:js && npm run format:check && npm run typecheck && npm run check:alpine && npm run test:js && npm run build:prod",
     "watch:css": "tailwindcss -i ./resources/css/app.css -o ./public/assets/css/app.css --watch"
   },
   "dependencies": {
     "alpinejs": "^3.14.8"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@tailwindcss/cli": "^4.1.0",
     "esbuild": "^0.25.0",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.14.0",
+    "jsdom": "^29.1.1",
+    "prettier": "^3.10.1",
     "tailwindcss": "^4.1.0",
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^3.2.4"
   }
 }

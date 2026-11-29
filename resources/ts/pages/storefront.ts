@@ -1,6 +1,4 @@
 import { apiRequest, formatCurrency, getBasePath } from '../shared/api.js';
-import type { CartStore } from '../shared/cartStore.js';
-import type { ToastStore } from '../shared/toast.js';
 import type { Category, Order, Product } from '../types/index.js';
 
 interface CategoriesPayload {
@@ -72,7 +70,7 @@ export function storefrontPage(): StorefrontComponent {
         }
         if (prodRes.success && prodRes.data) {
           this.products = prodRes.data.products;
-          const cart = window.Alpine.store('cart') as CartStore;
+          const cart = window.Alpine.store('cart');
           cart.syncProductMetadata(this.products);
         } else {
           this.loadError = prodRes.message ?? 'Unable to load catalog.';
@@ -120,8 +118,8 @@ export function storefrontPage(): StorefrontComponent {
     },
 
     addOrIncrement(product: Product): void {
-      const cart = window.Alpine.store('cart') as CartStore;
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const cart = window.Alpine.store('cart');
+      const toast = window.Alpine.store('toast');
 
       if (product.stock_quantity <= 0) {
         toast.push(`${product.description} is currently out of stock.`, 'error');
@@ -138,7 +136,7 @@ export function storefrontPage(): StorefrontComponent {
     },
 
     decrementProduct(productId: number): void {
-      const cart = window.Alpine.store('cart') as CartStore;
+      const cart = window.Alpine.store('cart');
       cart.decrement(productId);
     },
 

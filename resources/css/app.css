@@ -1,10 +1,10 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 @source "../../templates/**/*.php";
 @source "../ts/**/*.ts";
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 :root,
-[data-theme="light"] {
+[data-theme='light'] {
   color-scheme: light;
   --surface-page: #fafaf9;
   --surface-card: #ffffff;
@@ -15,7 +15,7 @@
 }
 
 .dark,
-[data-theme="dark"] {
+[data-theme='dark'] {
   color-scheme: dark;
   --surface-page: #0c0a09;
   --surface-card: #1c1917;

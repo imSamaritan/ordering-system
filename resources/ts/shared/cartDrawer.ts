@@ -1,7 +1,4 @@
 import { apiRequest, formatCurrency, getBasePath } from './api.js';
-import type { AuthStore } from './authStore.js';
-import type { CartStore } from './cartStore.js';
-import type { ToastStore } from './toast.js';
 import type { CartItem, Order, OrderTemplate } from '../types/index.js';
 
 interface PlaceOrderPayload {
@@ -80,7 +77,7 @@ export function cartDrawer(): CartDrawerComponent {
     },
 
     get groupedItems(): CartCategoryGroup[] {
-      const cart = window.Alpine.store('cart') as CartStore;
+      const cart = window.Alpine.store('cart');
       if (cart.items.length === 0) {
         return [];
       }
@@ -139,7 +136,9 @@ export function cartDrawer(): CartDrawerComponent {
 
     get allSectionsCollapsed(): boolean {
       const groups = this.groupedItems;
-      return groups.length > 0 && groups.every((group) => Boolean(this.collapsedCategories[group.slug]));
+      return (
+        groups.length > 0 && groups.every((group) => Boolean(this.collapsedCategories[group.slug]))
+      );
     },
 
     get allSectionsExpanded(): boolean {
@@ -171,7 +170,7 @@ export function cartDrawer(): CartDrawerComponent {
     },
 
     clearCart(): void {
-      const cart = window.Alpine.store('cart') as CartStore;
+      const cart = window.Alpine.store('cart');
       cart.clear();
       this.collapsedCategories = {};
       this.closeSaveTemplateForm();
@@ -193,9 +192,9 @@ export function cartDrawer(): CartDrawerComponent {
     },
 
     async saveCartAsTemplate(): Promise<void> {
-      const auth = window.Alpine.store('auth') as AuthStore;
-      const cart = window.Alpine.store('cart') as CartStore;
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const auth = window.Alpine.store('auth');
+      const cart = window.Alpine.store('cart');
+      const toast = window.Alpine.store('toast');
 
       this.saveTemplateError = '';
 
@@ -250,8 +249,8 @@ export function cartDrawer(): CartDrawerComponent {
     },
 
     incrementCartItem(productId: number): void {
-      const cart = window.Alpine.store('cart') as CartStore;
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const cart = window.Alpine.store('cart');
+      const toast = window.Alpine.store('toast');
       const ok = cart.incrementById(productId);
       if (!ok) {
         toast.push('Maximum available stock reached for this item.', 'error');
@@ -281,9 +280,9 @@ export function cartDrawer(): CartDrawerComponent {
     },
 
     async submitOrder(): Promise<void> {
-      const auth = window.Alpine.store('auth') as AuthStore;
-      const cart = window.Alpine.store('cart') as CartStore;
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const auth = window.Alpine.store('auth');
+      const cart = window.Alpine.store('cart');
+      const toast = window.Alpine.store('toast');
 
       this.checkoutError = '';
 

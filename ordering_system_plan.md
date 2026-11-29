@@ -3,7 +3,7 @@
 **Verified Architecture, Database Schema & Phased Implementation Plan**  
 **Status:** Verified & Finalized Blueprint
 
-> **Core Stack:** PHP 8.4 (Slim 4, `slim/php-view`, PHP-DI, `dibi`, `firebase/php-jwt` via `HttpOnly` cookies, Phinx migrations, PHPMailer, Dompdf, PHPUnit) • MySQL 8.4 (WAMP64) • Tailwind CSS • Strict TypeScript + Modular Alpine.js + Native Fetch API • Apache `.htaccess`.
+> **Core Stack:** PHP 8.4 (Slim 4, `slim/php-view`, PHP-DI, `dibi`, `firebase/php-jwt` via `HttpOnly` cookies, Phinx migrations, PHPMailer, Dompdf, PHPUnit, PHPStan Level 6, Laravel Pint) • MySQL 8.4 (WAMP64) • Tailwind CSS • Strict TypeScript + Modular Alpine.js + Native Fetch API (ESLint, Prettier, Vitest) • Apache `.htaccess` • GitHub Actions CI Guardrails.
 
 ---
 
@@ -73,13 +73,18 @@ ordering-system/
 │   ├── Middleware/                # JwtCookieAuthMiddleware, RoleMiddleware
 │   └── Support/                   # OrderNumberGenerator, ResponseHelper, Validator
 ├── templates/                     # Official slim/php-view templates + layouts/base.php
-├── tests/                         # PHPUnit unit & integration test suites
+├── tests/                         # PHPUnit unit/integration suites & Vitest frontend unit tests (tests/ts/)
+├── scripts/                       # preflight.php (production/CI runner) & check-alpine.mjs (Alpine/XSS guard)
 ├── database/                      # Phinx migrations/ and seeds/
+├── .github/workflows/ci.yml       # GitHub Actions CI Guardrails (Frontend & Backend + MySQL 8.0)
 ├── .htaccess                      # Root Apache rewrite to public/ (WAMP64 compatibility)
 ├── phinx.php                      # Phinx config loading DB credentials from .env
 ├── phpunit.xml                    # PHPUnit configuration
-├── tsconfig.json                  # Strict TypeScript configuration
-├── package.json & composer.json   # Frontend & PHP dependencies
+├── phpstan.neon & pint.json       # PHPStan Level 6 & Laravel Pint (PSR-12 + strict_types) configs
+├── eslint.config.mjs & .prettierrc.json # Type-checked ESLint v9 flat config & Prettier formatting
+├── tsconfig.json & vitest.config.ts     # Strict TypeScript & Vitest (jsdom) configurations
+├── .editorconfig                  # Cross-editor UTF-8 / LF / indentation defaults
+├── package.json & composer.json   # Frontend & PHP dependencies and quality/preflight scripts
 └── .env / .env.example            # Local secrets (gitignored) & template
 ```
 
@@ -146,9 +151,14 @@ ordering-system/
     - **Reorder Parity (`src/Controllers/CustomerDashboardController.php`, `resources/ts/pages/customerDashboard.ts`):** Include `category_id`, `category_slug`, and `category_name` in `GET /api/v1/customer/orders/{id}/reorder` preview items and map them in `applyReorder()` so reordered baskets group cleanly by category.
     - **Smart Collapsible Sections & Controls (`resources/ts/shared/cartDrawer.ts`, `templates/layouts/base.php`):** Dynamically group `$store.cart.items` into deterministic category sections (sorted by `categoryId` ascending, then name) that auto-create as items are added and auto-disappear when emptied, including single-category carts for consistent visual structure. Render each section with a distinct, full-width clickable `<button>` header (`aria-expanded`, `aria-controls`) displaying a rotating collapse/expand chevron icon, category name, item count badge, and per-category subtotal in monospace. Keep all sections expanded by default; provide **Collapse All** and **Expand All** buttons in the cart drawer header bar when items are present; reset collapse state when the cart is cleared or an order is submitted; and verify with PHPUnit (`tests/Unit/CartCategorySectionsTest.php`, `tests/Integration/CustomerReorderTest.php`), TypeScript strict check, and production asset build.
 21. **Phase 21 — Inline Product Picker for Saved Order Templates *(Future Phase)*:** Enhance the **Edit Saved List** modal on `/dashboard` with a live searchable catalog product picker (backed by `GET /api/v1/products`) so buyers can search, filter by category, and add new produce items directly into an existing saved order template without returning to the storefront.
+22. **Phase 22 — Automated Code Quality, Static Analysis, Frontend Unit Testing, Production Preflight & CI Guardrails *(Completed)*:**
+    - **PHP Code Style & Static Analysis (`pint.json`, `phpstan.neon`, `composer.json`, `config/routes.php`):** Added `laravel/pint` (`^1.32`, PSR-12 preset with `declare_strict_types`, alphabetical `ordered_imports`, `no_unused_imports`, and `single_quote`) and `phpstan/phpstan` (`^2.3`, Level 6 across `src/` and `config/`). Added Composer scripts `cs:check`, `cs:fix`, `analyse`, `check`, `preflight`, and `preflight:prod`. Refactored `config/routes.php` to capture the Slim DI container explicitly (`$container = $app->getContainer()`) instead of closure-bound `$this->get(...)` for strict PHPStan Level 6 compliance, and normalized PHP formatting across `src/`, `config/`, and `tests/`.
+    - **Frontend Linting, Formatting, Typed Alpine Stores & Contract Guard (`eslint.config.mjs`, `.prettierrc.json`, `.prettierignore`, `.editorconfig`, `scripts/check-alpine.mjs`, `resources/ts/types/alpinejs.d.ts`, `package.json`):** Added type-checked ESLint v9 flat config (`@eslint/js`, `typescript-eslint` `recommendedTypeChecked`, `eslint-config-prettier`, enforcing `consistent-type-imports`, `no-unused-vars`, and `no-console` warnings), Prettier (`format` / `format:check`), and `.editorconfig`. Added strongly typed `AlpineStoreMap` (`theme`, `auth`, `cart`, `toast`) in `resources/ts/types/alpinejs.d.ts` eliminating unsafe `as` casts across `resources/ts/`. Added `scripts/check-alpine.mjs` (`npm run check:alpine`) enforcing a single `Alpine.start()` in `resources/ts/shared/index.ts`, unique `Alpine.data()` / `Alpine.store()` registrations, 100% template binding integrity for `x-data` and `$store.*`, `[x-cloak]` CSS rule presence, and an `x-html` XSS guard.
+    - **Frontend Unit Testing (`vitest.config.ts`, `tsconfig.json`, `tests/ts/`):** Added Vitest (`vitest` + `jsdom`) with `npm run test:js` / `test:js:watch`, included `tests/ts/**/*.ts` in `tsconfig.json`, and implemented unit test suites covering currency formatting (`tests/ts/format.test.ts`), decimal/integer cart store & persistence (`tests/ts/cartStore.test.ts`), and native Fetch API helpers (`tests/ts/api.test.ts`). Added composite `npm run check` (`lint:js`, `format:check`, `typecheck`, `check:alpine`, `test:js`, `build:prod`) and rebuilt minified production assets (`public/assets/`).
+    - **Unified Production Preflight Runner & GitHub Actions CI (`scripts/preflight.php`, `.github/workflows/ci.yml`, `.gitignore`):** Added `scripts/preflight.php` (supporting `--production`, `--env-file=`, `--unit-only`, `--backend-only`, `--frontend-only`, and `--skip-audit`) validating PHP `>= 8.4` & 8 required extensions, `.htaccess` security directives (`Options -Indexes`, dotfile denial), tracked-file secret/env leak scanning, PHP syntax linting across templates/migrations/seeds/scripts, `composer validate --strict`, Composer & npm security audits, Pint, PHPStan Level 6, PHPUnit, ESLint, Prettier, `tsc --noEmit`, Alpine guardrail, Vitest, `build:prod` + bundle presence, and production `.env` invariants. Added `.github/workflows/ci.yml` (`CI Guardrails`) running parallel `frontend` (Node 22) and `backend` (PHP 8.4 + MySQL 8.0 + Phinx migrations) jobs on pushes and pull requests to `main`, and added `.phpstan.cache/`, `.pint.cache`, and `/coverage/` to `.gitignore`.
 
 ### Mandatory Release Gate After Every Phase
 
-1. Run **PHPUnit** (`vendor/bin/phpunit`) + TypeScript check (`npx tsc --noEmit`) + asset build until 100% green.
+1. Run the unified preflight guardrail (`composer preflight` / `php scripts/preflight.php` — covering Laravel Pint, PHPStan Level 6, PHPUnit, ESLint, Prettier, `tsc --noEmit`, Alpine.js contract/XSS check, Vitest, production asset build, and security audits) until 100% green.
 2. Create a new phase branch (e.g., `phase-1-setup`) and commit all verified changes.
 3. Push the phase branch to GitHub `origin`, checkout `main`, merge the phase branch into `main`, and push `main` to `origin`.

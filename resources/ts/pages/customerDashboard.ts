@@ -1,12 +1,9 @@
 import { apiRequest, formatCurrency, getBasePath } from '../shared/api.js';
-import type { CartStore } from '../shared/cartStore.js';
-import type { ToastStore } from '../shared/toast.js';
 import type {
   CartItem,
   CustomerOrdersSummary,
   Order,
   OrderItem,
-  OrderStatus,
   OrderTemplate,
   OrderTemplateItem,
   OrderTemplateLoadItem,
@@ -141,7 +138,9 @@ export interface CustomerDashboardComponent {
   closeDeleteTemplateModal(): void;
   confirmDeleteTemplate(): Promise<void>;
   loadTemplateIntoCart(templateId: number): Promise<void>;
-  formatTemplateItemQty(item: Pick<OrderTemplateItem, 'quantity' | 'unit_name' | 'allow_decimal'>): string;
+  formatTemplateItemQty(
+    item: Pick<OrderTemplateItem, 'quantity' | 'unit_name' | 'allow_decimal'>
+  ): string;
   formatEditableItemQty(item: EditableTemplateItem): string;
   reorderOrder(orderId: number): Promise<void>;
   confirmReorder(mode: 'merge' | 'replace'): void;
@@ -150,8 +149,8 @@ export interface CustomerDashboardComponent {
   statementPdfUrl(mode: 'statement' | 'selected' | 'single', singleOrderId?: number): string;
   formatPrice(amount: number): string;
   formatQty(item: OrderItem): string;
-  statusLabel(status: OrderStatus | string): string;
-  statusBadgeClass(status: OrderStatus | string): string;
+  statusLabel(status: string): string;
+  statusBadgeClass(status: string): string;
 }
 
 export function customerDashboardPage(): CustomerDashboardComponent {
@@ -291,7 +290,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
 
     async applyFilters(): Promise<void> {
       if (this.dateFrom !== '' && this.dateTo !== '' && this.dateFrom > this.dateTo) {
-        const toast = window.Alpine.store('toast') as ToastStore;
+        const toast = window.Alpine.store('toast');
         toast.push('Start date cannot be later than end date.', 'error');
         return;
       }
@@ -350,9 +349,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
 
     get activePipelineCount(): number {
       return (
-        this.summary.pending_count +
-        this.summary.received_count +
-        this.summary.in_progress_count
+        this.summary.pending_count + this.summary.received_count + this.summary.in_progress_count
       );
     },
 
@@ -436,7 +433,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
 
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const toast = window.Alpine.store('toast');
       this.savingOrderTemplate = true;
       this.saveOrderTemplateError = '';
 
@@ -480,10 +477,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         unit_price: item.unit_price,
         stock_quantity: item.stock_quantity,
         is_active: Boolean(item.is_active),
-        quantityTenths: Math.max(
-          item.allow_decimal ? 1 : 10,
-          Math.round(item.quantity * 10)
-        ),
+        quantityTenths: Math.max(item.allow_decimal ? 1 : 10, Math.round(item.quantity * 10)),
       }));
       this.editTemplateError = '';
       this.editTemplateModalOpen = true;
@@ -545,7 +539,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
 
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const toast = window.Alpine.store('toast');
       this.savingTemplateEdit = true;
       this.editTemplateError = '';
 
@@ -600,7 +594,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
 
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const toast = window.Alpine.store('toast');
       this.deletingTemplateBusy = true;
 
       try {
@@ -631,8 +625,8 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
 
-      const toast = window.Alpine.store('toast') as ToastStore;
-      const cart = window.Alpine.store('cart') as CartStore;
+      const toast = window.Alpine.store('toast');
+      const cart = window.Alpine.store('cart');
       this.loadingTemplateId = templateId;
 
       try {
@@ -708,7 +702,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       }
     },
 
-    formatTemplateItemQty(item: Pick<OrderTemplateItem, 'quantity' | 'unit_name' | 'allow_decimal'>): string {
+    formatTemplateItemQty(
+      item: Pick<OrderTemplateItem, 'quantity' | 'unit_name' | 'allow_decimal'>
+    ): string {
       const unit = item.unit_name || 'Unit';
       if (item.allow_decimal) {
         return `${item.quantity.toFixed(1)} ${unit}`;
@@ -742,7 +738,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
 
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const toast = window.Alpine.store('toast');
       this.savingNotes = true;
 
       try {
@@ -798,7 +794,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
 
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const toast = window.Alpine.store('toast');
       this.cancellingOrder = true;
 
       try {
@@ -836,8 +832,8 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
 
-      const toast = window.Alpine.store('toast') as ToastStore;
-      const cart = window.Alpine.store('cart') as CartStore;
+      const toast = window.Alpine.store('toast');
+      const cart = window.Alpine.store('cart');
       this.reorderingOrderId = orderId;
 
       try {
@@ -887,8 +883,8 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     },
 
     applyReorder(preview: ReorderPreviewPayload, mode: 'merge' | 'replace'): void {
-      const cart = window.Alpine.store('cart') as CartStore;
-      const toast = window.Alpine.store('toast') as ToastStore;
+      const cart = window.Alpine.store('cart');
+      const toast = window.Alpine.store('toast');
 
       const toCartItem = (item: ReorderPreviewItem): CartItem => ({
         productId: item.product_id,
@@ -984,7 +980,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       return `${Math.round(item.quantity)} ${unit}`;
     },
 
-    statusLabel(status: OrderStatus | string): string {
+    statusLabel(status: string): string {
       switch (status) {
         case 'delivered':
           return 'Delivered';
@@ -1001,7 +997,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       }
     },
 
-    statusBadgeClass(status: OrderStatus | string): string {
+    statusBadgeClass(status: string): string {
       switch (status) {
         case 'delivered':
           return 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/80';

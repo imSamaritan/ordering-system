@@ -49,9 +49,7 @@ export function registerTheme(definition: ThemeDefinition): void {
 
 function findThemeDefinition(id: ThemeModeId): ThemeDefinition {
   return (
-    registeredThemes.find((item) => item.id === id) ??
-    registeredThemes[0] ??
-    LIGHT_THEME_DEFINITION
+    registeredThemes.find((item) => item.id === id) ?? registeredThemes[0] ?? LIGHT_THEME_DEFINITION
   );
 }
 
@@ -62,7 +60,10 @@ function getSystemColorScheme(): ColorScheme {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-function resolveTheme(preference: ThemeModeId): { resolved: ThemeModeId; colorScheme: ColorScheme } {
+function resolveTheme(preference: ThemeModeId): {
+  resolved: ThemeModeId;
+  colorScheme: ColorScheme;
+} {
   const def = findThemeDefinition(preference);
   if (def.colorScheme === 'system') {
     const scheme = getSystemColorScheme();
