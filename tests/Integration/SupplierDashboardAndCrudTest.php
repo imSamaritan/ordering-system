@@ -121,13 +121,13 @@ final class SupplierDashboardAndCrudTest extends TestCase
             'email' => (string) $supplier['email'],
         ]);
 
-        // Supplier web views render 200
+        // Supplier web views render 200 (default landing tab is Orders Queue)
         $supDashRes = $this->app->handle(
             $reqFactory->createServerRequest('GET', '/supplier')
                 ->withCookieParams([$cookieName => $supplierToken])
         );
         $this->assertSame(200, $supDashRes->getStatusCode());
-        $this->assertStringContainsString("supplierDashboardPage('companies')", (string) $supDashRes->getBody());
+        $this->assertStringContainsString("supplierDashboardPage('orders')", (string) $supDashRes->getBody());
 
         $supInvRes = $this->app->handle(
             $reqFactory->createServerRequest('GET', '/supplier/inventory')

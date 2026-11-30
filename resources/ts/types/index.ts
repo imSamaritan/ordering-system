@@ -184,6 +184,60 @@ export interface SupplierInventorySummary {
   low_stock: number;
 }
 
+export type SupplierTab = 'orders' | 'companies' | 'inventory' | 'profile';
+
+export type SupplierOrderSortBy =
+  'ordered_at' | 'requested_delivery_date' | 'total_amount' | 'status';
+
+export type DeliverySchedulePreset =
+  'all' | 'overdue' | 'due_today' | 'due_tomorrow' | 'upcoming_7d';
+
+export interface SupplierOrdersSummary {
+  count: number;
+  active_revenue: number;
+  delivered_revenue: number;
+  pending_count: number;
+  received_count: number;
+  in_progress_count: number;
+  delivered_count: number;
+  declined_count: number;
+  cancelled_count: number;
+  overdue_count: number;
+  due_today_count: number;
+  due_tomorrow_count: number;
+  upcoming_7d_count: number;
+}
+
+export interface SupplierOrdersStatusCounts {
+  all: number;
+  pending: number;
+  received: number;
+  in_progress: number;
+  delivered: number;
+  declined: number;
+  cancelled: number;
+}
+
+export interface SupplierBulkStatusPayload {
+  message: string;
+  updated: Array<{
+    id: number;
+    order_number: string;
+    status: OrderStatus;
+    email_sent: boolean;
+  }>;
+  skipped: Array<{
+    order_id: number;
+    reason: string;
+  }>;
+  summary: {
+    requested: number;
+    updated_count: number;
+    skipped_count: number;
+    emails_sent: number;
+  };
+}
+
 export interface CustomerOrdersSummary {
   count: number;
   total_spend: number;

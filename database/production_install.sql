@@ -130,6 +130,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   KEY `idx_orders_status_ordered_at` (`status`,`ordered_at`),
   KEY `idx_orders_user_delivery_date` (`user_id`,`requested_delivery_date`),
   KEY `idx_orders_user_po_number` (`user_id`,`po_number`),
+  KEY `idx_orders_delivery_status` (`requested_delivery_date`,`status`),
   CONSTRAINT `fk_orders_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE NO ACTION
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

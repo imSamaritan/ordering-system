@@ -163,6 +163,8 @@ return static function (App $app): void {
 
         // Supplier Portal & Inventory CRUD API endpoints
         $group->group('/supplier', function (RouteCollectorProxy $supplier): void {
+            $supplier->get('/orders', [SupplierDashboardController::class, 'orders']);
+            $supplier->post('/orders/bulk-status', [SupplierDashboardController::class, 'bulkUpdateOrderStatus']);
             $supplier->get('/companies', [SupplierDashboardController::class, 'companies']);
             $supplier->get('/companies/{id:[0-9]+}/orders', [SupplierDashboardController::class, 'companyOrders']);
             $supplier->get('/orders/{id:[0-9]+}', [SupplierDashboardController::class, 'orderDetail']);

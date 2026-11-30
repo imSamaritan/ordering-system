@@ -24,6 +24,20 @@ final class SupplierDashboardController
         'cancelled',
     ];
 
+    private const VALID_SORT_BY = [
+        'ordered_at',
+        'requested_delivery_date',
+        'total_amount',
+        'status',
+    ];
+
+    private const VALID_DELIVERY_SCHEDULES = [
+        'overdue',
+        'due_today',
+        'due_tomorrow',
+        'upcoming_7d',
+    ];
+
     public function __construct(
         private readonly UserRepository $userRepository,
         private readonly OrderRepository $orderRepository,
@@ -38,7 +52,7 @@ final class SupplierDashboardController
         return $this->view->render($response, 'supplier/dashboard.php', [
             'title' => 'Supplier Portal',
             'pageScript' => 'pages/supplierDashboard.js',
-            'initialTab' => 'companies',
+            'initialTab' => 'orders',
         ]);
     }
 
@@ -49,6 +63,320 @@ final class SupplierDashboardController
             'pageScript' => 'pages/supplierDashboard.js',
             'initialTab' => 'inventory',
         ]);
+    }
+
+    public function orders(Request $request, Response $response): Response
+    {
+        $query = $request->getQueryParams();
+        $statusParam = isset($query['status']) ? strtolower(trim((string) $query['status'])) : 'all';
+        $deliverySchedule = isset($query['delivery_schedule']) ? strtolower(trim((string) $query['delivery_schedule'])) : 'all';
+        $dateFrom = isset($query['date_from']) ? trim((string) $query['date_from']) : '';
+        $dateTo = isset($query['date_to']) ? trim((string) $query['date_to']) : '';
+        $deliveryDateFrom = isset($query['delivery_date_from']) ? trim((string) $query['delivery_date_from']) : '';
+        $deliveryDateTo = isset($query['delivery_date_to']) ? trim((string) $query['delivery_date_to']) : '';
+        $buyerSearch = isset($query['buyer_search']) ? trim((string) $query['buyer_search']) : '';
+        $orderNumber = isset($query['order_number']) ? trim((string) $query['order_number']) : '';
+        $poNumber = isset($query['po_number']) ? trim((string) $query['po_number']) : '';
+        $productSearch = isset($query['product_search']) ? trim((string) $query['product_search']) : '';
+        $buyerIdRaw = isset($query['buyer_id']) ? trim((string) $query['buyer_id']) : '';
+        $sortBy = isset($query['sort_by']) && trim((string) $query['sort_by']) !== ''
+            ? strtolower(trim((string) $query['sort_by']))
+            : 'ordered_at';
+        $sortDir = isset($query['sort_dir']) && trim((string) $query['sort_dir']) !== ''
+            ? strtolower(trim((string) $query['sort_dir']))
+            : 'desc';
+        $pageRaw = isset($query['page']) ? trim((string) $query['page']) : '';
+        $perPageRaw = isset($query['per_page']) ? trim((string) $query['per_page']) : '';
+
+        $errors = [];
+
+        $statuses = [];
+        if ($statusParam !== '' && $statusParam !== 'all') {
+            if ($statusParam === 'open') {
+                $statuses = ['pending', 'received', 'in_progress'];
+            } elseif (in_array($statusParam, self::VALID_STATUSES, true)) {
+                $statuses = [$statusParam];
+            } else {
+                $errors['status'] = 'Invalid order status filter.';
+            }
+        }
+
+        $effectiveDeliverySchedule = null;
+        if ($deliverySchedule !== '' && $deliverySchedule !== 'all') {
+            if (in_array($deliverySchedule, self::VALID_DELIVERY_SCHEDULES, true)) {
+                $effectiveDeliverySchedule = $deliverySchedule;
+            } else {
+                $errors['delivery_schedule'] = 'Invalid delivery schedule filter. Allowed: overdue, due_today, due_tomorrow, upcoming_7d.';
+            }
+        }
+
+        if ($dateFrom !== '' && !$this->isValidDate($dateFrom)) {
+            $errors['date_from'] = 'Start date must be in YYYY-MM-DD format.';
+        }
+        if ($dateTo !== '' && !$this->isValidDate($dateTo)) {
+            $errors['date_to'] = 'End date must be in YYYY-MM-DD format.';
+        }
+        if ($dateFrom !== '' && $dateTo !== '' && !isset($errors['date_from'], $errors['date_to']) && $dateFrom > $dateTo) {
+            $errors['date_range'] = 'Start date cannot be later than end date.';
+        }
+
+        if ($deliveryDateFrom !== '' && !$this->isValidDate($deliveryDateFrom)) {
+            $errors['delivery_date_from'] = 'Delivery start date must be in YYYY-MM-DD format.';
+        }
+        if ($deliveryDateTo !== '' && !$this->isValidDate($deliveryDateTo)) {
+            $errors['delivery_date_to'] = 'Delivery end date must be in YYYY-MM-DD format.';
+        }
+        if (
+            $deliveryDateFrom !== ''
+            && $deliveryDateTo !== ''
+            && !isset($errors['delivery_date_from'], $errors['delivery_date_to'])
+            && $deliveryDateFrom > $deliveryDateTo
+        ) {
+            $errors['delivery_date_range'] = 'Delivery start date cannot be later than delivery end date.';
+        }
+
+        $buyerId = null;
+        if ($buyerIdRaw !== '') {
+            if (!ctype_digit($buyerIdRaw) || (int) $buyerIdRaw < 1) {
+                $errors['buyer_id'] = 'Buyer ID must be a positive integer.';
+            } else {
+                $buyerId = (int) $buyerIdRaw;
+            }
+        }
+
+        if (!in_array($sortBy, self::VALID_SORT_BY, true)) {
+            $errors['sort_by'] = 'Invalid sort column. Allowed: ordered_at, requested_delivery_date, total_amount, status.';
+        }
+        if (!in_array($sortDir, ['asc', 'desc'], true)) {
+            $errors['sort_dir'] = 'Invalid sort direction. Allowed: asc, desc.';
+        }
+
+        $isPaginated = $pageRaw !== '' || $perPageRaw !== '';
+        $page = 1;
+        $perPage = 15;
+        if ($pageRaw !== '') {
+            if (!ctype_digit($pageRaw) || (int) $pageRaw < 1) {
+                $errors['page'] = 'Page must be a positive integer.';
+            } else {
+                $page = (int) $pageRaw;
+            }
+        }
+        if ($perPageRaw !== '') {
+            if (!ctype_digit($perPageRaw) || (int) $perPageRaw < 1 || (int) $perPageRaw > 100) {
+                $errors['per_page'] = 'Per page must be an integer between 1 and 100.';
+            } else {
+                $perPage = (int) $perPageRaw;
+            }
+        }
+
+        if ($errors !== []) {
+            return ResponseHelper::error($response, 'Invalid filter parameters.', 422, $errors);
+        }
+
+        $baseOrders = $this->orderRepository->findOrdersForSupplier($buyerId, [
+            'date_from' => $dateFrom !== '' ? $dateFrom : null,
+            'date_to' => $dateTo !== '' ? $dateTo : null,
+            'delivery_date_from' => $deliveryDateFrom !== '' ? $deliveryDateFrom : null,
+            'delivery_date_to' => $deliveryDateTo !== '' ? $deliveryDateTo : null,
+            'delivery_schedule' => $effectiveDeliverySchedule,
+            'buyer_search' => $buyerSearch !== '' ? $buyerSearch : null,
+            'order_number' => $orderNumber !== '' ? $orderNumber : null,
+            'po_number' => $poNumber !== '' ? $poNumber : null,
+            'product_search' => $productSearch !== '' ? $productSearch : null,
+            'sort_by' => $sortBy,
+            'sort_dir' => $sortDir,
+        ]);
+
+        $statusCounts = [
+            'all' => count($baseOrders),
+            'pending' => 0,
+            'received' => 0,
+            'in_progress' => 0,
+            'delivered' => 0,
+            'declined' => 0,
+            'cancelled' => 0,
+        ];
+
+        $matchedOrders = [];
+        foreach ($baseOrders as $order) {
+            $st = (string) $order['status'];
+            if (array_key_exists($st, $statusCounts)) {
+                $statusCounts[$st]++;
+            }
+            if ($statuses === [] || in_array($st, $statuses, true)) {
+                $matchedOrders[] = $order;
+            }
+        }
+
+        $today = new \DateTimeImmutable('today');
+        $todayStr = $today->format('Y-m-d');
+        $tomorrowStr = $today->modify('+1 day')->format('Y-m-d');
+        $plus7Str = $today->modify('+7 days')->format('Y-m-d');
+
+        $activeRevenueCents = 0;
+        $deliveredRevenueCents = 0;
+        $pendingCount = 0;
+        $receivedCount = 0;
+        $inProgressCount = 0;
+        $deliveredCount = 0;
+        $declinedCount = 0;
+        $cancelledCount = 0;
+        $overdueCount = 0;
+        $dueTodayCount = 0;
+        $dueTomorrowCount = 0;
+        $upcoming7dCount = 0;
+
+        $includeExcludedInTotal = in_array($statusParam, ['declined', 'cancelled'], true);
+
+        foreach ($matchedOrders as $order) {
+            $status = (string) $order['status'];
+            $amountCents = (int) round(((float) $order['total_amount']) * 100);
+            $isExcludedStatus = in_array($status, ['declined', 'cancelled'], true);
+            $isOpenStatus = in_array($status, ['pending', 'received', 'in_progress'], true);
+
+            if ($includeExcludedInTotal || !$isExcludedStatus) {
+                $activeRevenueCents += $amountCents;
+            }
+
+            switch ($status) {
+                case 'delivered':
+                    $deliveredCount++;
+                    $deliveredRevenueCents += $amountCents;
+                    break;
+                case 'declined':
+                    $declinedCount++;
+                    break;
+                case 'cancelled':
+                    $cancelledCount++;
+                    break;
+                case 'received':
+                    $receivedCount++;
+                    break;
+                case 'in_progress':
+                    $inProgressCount++;
+                    break;
+                default:
+                    $pendingCount++;
+                    break;
+            }
+
+            $deliveryDate = isset($order['requested_delivery_date']) && is_string($order['requested_delivery_date'])
+                ? $order['requested_delivery_date']
+                : null;
+            if ($deliveryDate !== null && $deliveryDate !== '') {
+                if ($isOpenStatus && $deliveryDate < $todayStr) {
+                    $overdueCount++;
+                }
+                if ($deliveryDate === $todayStr) {
+                    $dueTodayCount++;
+                }
+                if ($deliveryDate === $tomorrowStr) {
+                    $dueTomorrowCount++;
+                }
+                if ($deliveryDate >= $todayStr && $deliveryDate <= $plus7Str) {
+                    $upcoming7dCount++;
+                }
+            }
+        }
+
+        $totalMatches = count($matchedOrders);
+        if ($isPaginated) {
+            $totalPages = $totalMatches > 0 ? (int) ceil($totalMatches / $perPage) : 0;
+            $effectivePage = $totalPages > 0 ? min($page, $totalPages) : 1;
+            $offset = ($effectivePage - 1) * $perPage;
+            $pagedOrders = array_slice($matchedOrders, $offset, $perPage);
+            $pagination = [
+                'page' => $effectivePage,
+                'per_page' => $perPage,
+                'total' => $totalMatches,
+                'total_pages' => $totalPages,
+                'paginated' => true,
+            ];
+        } else {
+            $pagedOrders = $matchedOrders;
+            $pagination = [
+                'page' => 1,
+                'per_page' => $totalMatches,
+                'total' => $totalMatches,
+                'total_pages' => $totalMatches > 0 ? 1 : 0,
+                'paginated' => false,
+            ];
+        }
+
+        return ResponseHelper::json($response, [
+            'orders' => $pagedOrders,
+            'summary' => [
+                'count' => $totalMatches,
+                'active_revenue' => round($activeRevenueCents / 100, 2),
+                'delivered_revenue' => round($deliveredRevenueCents / 100, 2),
+                'pending_count' => $pendingCount,
+                'received_count' => $receivedCount,
+                'in_progress_count' => $inProgressCount,
+                'delivered_count' => $deliveredCount,
+                'declined_count' => $declinedCount,
+                'cancelled_count' => $cancelledCount,
+                'overdue_count' => $overdueCount,
+                'due_today_count' => $dueTodayCount,
+                'due_tomorrow_count' => $dueTomorrowCount,
+                'upcoming_7d_count' => $upcoming7dCount,
+            ],
+            'status_counts' => $statusCounts,
+            'pagination' => $pagination,
+            'filters' => [
+                'status' => $statusParam !== '' ? $statusParam : 'all',
+                'delivery_schedule' => $effectiveDeliverySchedule ?? 'all',
+                'date_from' => $dateFrom !== '' ? $dateFrom : null,
+                'date_to' => $dateTo !== '' ? $dateTo : null,
+                'delivery_date_from' => $deliveryDateFrom !== '' ? $deliveryDateFrom : null,
+                'delivery_date_to' => $deliveryDateTo !== '' ? $deliveryDateTo : null,
+                'buyer_search' => $buyerSearch !== '' ? $buyerSearch : null,
+                'order_number' => $orderNumber !== '' ? $orderNumber : null,
+                'po_number' => $poNumber !== '' ? $poNumber : null,
+                'product_search' => $productSearch !== '' ? $productSearch : null,
+                'buyer_id' => $buyerId,
+                'sort_by' => $sortBy,
+                'sort_dir' => $sortDir,
+            ],
+        ]);
+    }
+
+    public function bulkUpdateOrderStatus(Request $request, Response $response): Response
+    {
+        /** @var array<string, mixed>|null $authUser */
+        $authUser = $request->getAttribute('auth_user');
+        if ($authUser === null) {
+            return ResponseHelper::error($response, 'Authentication required.', 401);
+        }
+
+        $body = $this->parseJsonBody($request);
+        $rawOrderIds = isset($body['order_ids']) && is_array($body['order_ids'])
+            ? array_values($body['order_ids'])
+            : [];
+        $newStatus = isset($body['status']) ? (string) $body['status'] : '';
+        $note = isset($body['note']) ? (string) $body['note'] : null;
+
+        $result = $this->orderService->bulkTransitionOrderStatus(
+            $rawOrderIds,
+            $newStatus,
+            (int) $authUser['id'],
+            $note
+        );
+
+        if (!$result['ok']) {
+            return ResponseHelper::error(
+                $response,
+                $result['message'],
+                $result['status'],
+                $result['errors'] ?? []
+            );
+        }
+
+        return ResponseHelper::json($response, [
+            'message' => $result['message'],
+            'updated' => $result['updated'] ?? [],
+            'skipped' => $result['skipped'] ?? [],
+            'summary' => $result['summary'] ?? [],
+        ], $result['status']);
     }
 
     public function companies(Request $request, Response $response): Response

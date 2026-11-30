@@ -308,13 +308,21 @@ final class OrderRepository
      * @param array{
      *   date_from?: ?string,
      *   date_to?: ?string,
+     *   delivery_date_from?: ?string,
+     *   delivery_date_to?: ?string,
+     *   delivery_schedule?: ?string,
      *   order_number?: ?string,
      *   po_number?: ?string,
-     *   statuses?: list<string>
+     *   buyer_search?: ?string,
+     *   product_search?: ?string,
+     *   statuses?: list<string>,
+     *   order_ids?: list<int>,
+     *   sort_by?: ?string,
+     *   sort_dir?: ?string
      * } $filters
      * @return list<array<string, mixed>>
      */
-    public function findOrdersForSupplier(?int $userId = null, array $filters = []): array
+    public function findOrdersForSupplier(?int $userId = null, array $filters = [], bool $includeItems = false): array
     {
         $conditions = [];
         $args = [];
@@ -334,6 +342,38 @@ final class OrderRepository
             $args[] = $filters['date_to'] . ' 23:59:59';
         }
 
+        if (!empty($filters['delivery_date_from'])) {
+            $conditions[] = 'o.requested_delivery_date >= %s';
+            $args[] = $filters['delivery_date_from'];
+        }
+
+        if (!empty($filters['delivery_date_to'])) {
+            $conditions[] = 'o.requested_delivery_date <= %s';
+            $args[] = $filters['delivery_date_to'];
+        }
+
+        if (!empty($filters['delivery_schedule'])) {
+            $schedule = strtolower(trim((string) $filters['delivery_schedule']));
+            $today = new \DateTimeImmutable('today');
+            $todayStr = $today->format('Y-m-d');
+
+            if ($schedule === 'overdue') {
+                $conditions[] = 'o.requested_delivery_date IS NOT NULL AND o.requested_delivery_date < %s AND o.status IN %in';
+                $args[] = $todayStr;
+                $args[] = ['pending', 'received', 'in_progress'];
+            } elseif ($schedule === 'due_today') {
+                $conditions[] = 'o.requested_delivery_date = %s';
+                $args[] = $todayStr;
+            } elseif ($schedule === 'due_tomorrow') {
+                $conditions[] = 'o.requested_delivery_date = %s';
+                $args[] = $today->modify('+1 day')->format('Y-m-d');
+            } elseif ($schedule === 'upcoming_7d') {
+                $conditions[] = 'o.requested_delivery_date >= %s AND o.requested_delivery_date <= %s';
+                $args[] = $todayStr;
+                $args[] = $today->modify('+7 days')->format('Y-m-d');
+            }
+        }
+
         if (!empty($filters['order_number'])) {
             $conditions[] = 'o.order_number LIKE %~like~';
             $args[] = $filters['order_number'];
@@ -344,10 +384,40 @@ final class OrderRepository
             $args[] = $filters['po_number'];
         }
 
+        if (!empty($filters['buyer_search'])) {
+            $buyerSearch = $filters['buyer_search'];
+            $conditions[] = '(u.company_name LIKE %~like~ OR u.contact_name LIKE %~like~ OR u.email LIKE %~like~)';
+            $args[] = $buyerSearch;
+            $args[] = $buyerSearch;
+            $args[] = $buyerSearch;
+        }
+
+        if (!empty($filters['product_search'])) {
+            $conditions[] = 'EXISTS (SELECT 1 FROM order_items oi_search WHERE oi_search.order_id = o.id AND oi_search.product_name_snapshot LIKE %~like~)';
+            $args[] = $filters['product_search'];
+        }
+
         if (!empty($filters['statuses'])) {
             $conditions[] = 'o.status IN %in';
             $args[] = $filters['statuses'];
         }
+
+        if (!empty($filters['order_ids'])) {
+            $conditions[] = 'o.id IN %in';
+            $args[] = $filters['order_ids'];
+        }
+
+        $sortByKey = isset($filters['sort_by']) ? strtolower(trim((string) $filters['sort_by'])) : 'ordered_at';
+        $sortDir = (isset($filters['sort_dir']) && strtolower(trim((string) $filters['sort_dir'])) === 'asc')
+            ? 'ASC'
+            : 'DESC';
+
+        $orderByClause = match ($sortByKey) {
+            'requested_delivery_date' => "(o.requested_delivery_date IS NULL) ASC, o.requested_delivery_date {$sortDir}, o.id {$sortDir}",
+            'total_amount' => "o.total_amount {$sortDir}, o.id {$sortDir}",
+            'status' => "o.status {$sortDir}, o.id {$sortDir}",
+            default => "o.ordered_at {$sortDir}, o.id {$sortDir}",
+        };
 
         $sql = 'SELECT
                     o.*,
@@ -365,12 +435,13 @@ final class OrderRepository
             $sql .= ' WHERE ' . implode(' AND ', $conditions);
         }
 
-        $sql .= ' GROUP BY o.id, u.company_name, u.contact_name, u.email, u.phone, u.location
-                  ORDER BY o.ordered_at DESC, o.id DESC';
+        $sql .= " GROUP BY o.id, u.company_name, u.contact_name, u.email, u.phone, u.location
+                  ORDER BY {$orderByClause}";
 
         $rows = $this->db->query($sql, ...$args)->fetchAll();
 
         $orders = [];
+        $orderIds = [];
         foreach ($rows as $row) {
             $data = $row->toArray();
             $order = $this->normalizeOrderRow($data);
@@ -383,7 +454,31 @@ final class OrderRepository
                 'phone' => $data['customer_phone'] !== null ? (string) $data['customer_phone'] : null,
                 'location' => $data['customer_location'] !== null ? (string) $data['customer_location'] : null,
             ];
+            if ($includeItems) {
+                $order['items'] = [];
+            }
             $orders[] = $order;
+            $orderIds[] = $order['id'];
+        }
+
+        if ($includeItems && $orderIds !== []) {
+            $itemRows = $this->db->query(
+                'SELECT * FROM order_items WHERE order_id IN %in ORDER BY order_id ASC, id ASC',
+                $orderIds
+            )->fetchAll();
+
+            /** @var array<int, list<array<string, mixed>>> $itemsByOrder */
+            $itemsByOrder = [];
+            foreach ($itemRows as $itemRow) {
+                $itemData = $itemRow->toArray();
+                $oid = (int) $itemData['order_id'];
+                $itemsByOrder[$oid][] = $this->normalizeOrderItemRow($itemData);
+            }
+
+            foreach ($orders as &$order) {
+                $order['items'] = $itemsByOrder[(int) $order['id']] ?? [];
+            }
+            unset($order);
         }
 
         return $orders;

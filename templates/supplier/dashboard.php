@@ -3,19 +3,29 @@
  * @var string $basePath
  * @var string|null $initialTab
  */
-$tab = ($initialTab ?? 'companies') === 'inventory' ? 'inventory' : 'companies';
+$allowedTabs = ['orders', 'companies', 'inventory', 'profile'];
+$tab = in_array($initialTab ?? 'orders', $allowedTabs, true) ? (string) ($initialTab ?? 'orders') : 'orders';
 ?>
 <div x-data="supplierDashboardPage('<?= $tab ?>')" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-5 sm:space-y-6">
     <!-- Page Header & Tab Switcher -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
             <h1 class="text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 tracking-tight">Supplier Operations Portal</h1>
             <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
-                Manage buyer company accounts, process order lifecycle statuses, and maintain your fresh produce catalog &amp; ZAR pricing.
+                Fulfill incoming orders, track scheduled deliveries, manage buyer accounts, and maintain your fresh produce catalog.
             </p>
         </div>
 
-        <div class="grid grid-cols-3 sm:inline-flex w-full sm:w-auto rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-1 shadow-xs sm:self-start gap-1">
+        <div class="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-1 shadow-xs sm:self-start gap-1">
+            <button
+                type="button"
+                @click="switchTab('orders')"
+                data-supplier-tab="orders"
+                class="px-2.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
+                :class="activeTab === 'orders' ? 'bg-emerald-800 dark:bg-emerald-600 text-white shadow-xs' : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'"
+            >
+                Orders Queue
+            </button>
             <button
                 type="button"
                 @click="switchTab('companies')"
@@ -46,8 +56,424 @@ $tab = ($initialTab ?? 'companies') === 'inventory' ? 'inventory' : 'companies';
         </div>
     </div>
 
+    <!-- ===================== TAB 0: UNIFIED INCOMING ORDERS QUEUE ===================== -->
+    <div x-show="activeTab === 'orders'" class="space-y-5 sm:space-y-6">
+        <!-- Queue KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div class="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/35 p-4 sm:p-5 shadow-xs">
+                <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">Pending Review</div>
+                <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-amber-950 dark:text-amber-100" x-text="queueSummary.pending_count"></div>
+                <div class="mt-1 text-[11px] sm:text-xs text-amber-800 dark:text-amber-300">
+                    In pipeline: <span x-text="queueSummary.received_count + queueSummary.in_progress_count"></span>
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
+                <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Due Today</div>
+                <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100" x-text="queueSummary.due_today_count"></div>
+                <div class="mt-1 text-[11px] sm:text-xs" :class="queueSummary.overdue_count > 0 ? 'text-red-700 dark:text-red-400 font-semibold' : 'text-stone-500 dark:text-stone-400'">
+                    <span x-text="queueSummary.overdue_count"></span> overdue &middot; <span x-text="queueSummary.due_tomorrow_count"></span> tomorrow
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
+                <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Matched Orders</div>
+                <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100" x-text="queueSummary.count"></div>
+                <div class="mt-1 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400">
+                    <span x-text="queueSummary.delivered_count"></span> delivered
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/40 p-4 sm:p-5 shadow-xs">
+                <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300" x-text="selectedQueueOrderIds.length > 0 ? 'Selected Active Revenue' : 'Active Queue Revenue'"></div>
+                <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-emerald-950 dark:text-emerald-100 truncate" x-text="formatPrice(selectedQueueActiveRevenue())"></div>
+                <div class="mt-1 text-[11px] sm:text-xs text-emerald-700 dark:text-emerald-400" x-text="selectedQueueOrderIds.length > 0 ? (selectedQueueOrderIds.length + ' selected on page') : 'Excluding declined &amp; cancelled'"></div>
+            </div>
+        </div>
+
+        <!-- Status Queue Pills + Delivery Schedule & Search Filters -->
+        <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 shadow-xs space-y-4">
+            <!-- Status Queue Pills -->
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <template x-for="pill in queueStatusPills" :key="pill.id">
+                    <button
+                        type="button"
+                        @click="selectQueueStatus(pill.id)"
+                        class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer"
+                        :class="queueStatusFilter === pill.id
+                            ? 'bg-emerald-800 dark:bg-emerald-600 text-white border-emerald-800 dark:border-emerald-600'
+                            : 'bg-stone-50 dark:bg-stone-950 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'"
+                    >
+                        <span x-text="pill.label"></span>
+                        <span
+                            class="inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.2 rounded-full text-[11px]"
+                            :class="queueStatusFilter === pill.id
+                                ? 'bg-white/20 text-white'
+                                : 'bg-stone-200/80 dark:bg-stone-800 text-stone-700 dark:text-stone-300'"
+                            x-text="queueStatusCount(pill.id)"
+                        ></span>
+                    </button>
+                </template>
+            </div>
+
+            <!-- Delivery Schedule & Order Date Quick Presets -->
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pt-2 border-t border-stone-100 dark:border-stone-800">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mr-1">Delivery:</span>
+                    <template x-for="sched in deliveryScheduleOptions" :key="sched.id">
+                        <button
+                            type="button"
+                            @click="selectDeliverySchedule(sched.id)"
+                            class="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer"
+                            :class="queueDeliverySchedule === sched.id
+                                ? 'bg-stone-900 dark:bg-emerald-600 text-white border-stone-900 dark:border-emerald-600'
+                                : 'bg-white dark:bg-stone-950 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'"
+                            x-text="sched.label"
+                        ></button>
+                    </template>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mr-1">Ordered:</span>
+                    <template x-for="preset in datePresetOptions" :key="preset.id">
+                        <button
+                            type="button"
+                            @click="applyQueueDatePreset(preset.id)"
+                            class="px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer"
+                            :class="isQueueDatePresetActive(preset.id)
+                                ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-900 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700 font-semibold'
+                                : 'bg-white dark:bg-stone-950 text-stone-600 dark:text-stone-400 border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'"
+                            x-text="preset.label"
+                        ></button>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Search & Date Range Filter Form -->
+            <form @submit.prevent="loadOrdersQueue(true)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2 border-t border-stone-100 dark:border-stone-800">
+                <input
+                    type="text"
+                    x-model="queueBuyerSearch"
+                    placeholder="Buyer, contact, or email..."
+                    class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
+                >
+                <input
+                    type="text"
+                    x-model="queueOrderNumber"
+                    placeholder="Order #..."
+                    class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
+                >
+                <input
+                    type="text"
+                    x-model="queuePoNumber"
+                    placeholder="PO / Ref #..."
+                    class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
+                >
+                <input
+                    type="text"
+                    x-model="queueProductSearch"
+                    placeholder="Product name..."
+                    class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
+                >
+                <div class="grid grid-cols-2 gap-1.5">
+                    <input
+                        type="date"
+                        x-model="queueDateFrom"
+                        aria-label="Order date from"
+                        class="w-full min-w-0 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-2 py-2 text-xs text-stone-900 dark:text-stone-100 outline-none focus:border-emerald-500"
+                    >
+                    <input
+                        type="date"
+                        x-model="queueDateTo"
+                        aria-label="Order date to"
+                        class="w-full min-w-0 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-2 py-2 text-xs text-stone-900 dark:text-stone-100 outline-none focus:border-emerald-500"
+                    >
+                </div>
+                <div class="flex gap-2">
+                    <button
+                        type="submit"
+                        class="flex-1 rounded-lg bg-stone-900 hover:bg-stone-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                        Apply
+                    </button>
+                    <button
+                        type="button"
+                        @click="clearQueueFilters()"
+                        class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 px-3 py-2 text-xs font-medium transition-colors cursor-pointer"
+                    >
+                        Reset
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Bulk Fulfillment Action Bar (visible when orders are selected) -->
+        <template x-if="selectedQueueOrderIds.length > 0">
+            <div class="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/90 dark:bg-emerald-950/50 p-3.5 sm:p-4 shadow-xs flex flex-col lg:flex-row lg:items-center gap-3">
+                <div class="flex items-center justify-between lg:justify-start gap-3 shrink-0">
+                    <div class="text-xs sm:text-sm font-bold text-emerald-950 dark:text-emerald-100">
+                        <span x-text="selectedQueueOrderIds.length"></span>
+                        <span x-text="selectedQueueOrderIds.length === 1 ? 'order selected' : 'orders selected'"></span>
+                    </div>
+                    <button
+                        type="button"
+                        @click="clearQueueSelection()"
+                        class="text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:underline cursor-pointer"
+                    >
+                        Clear
+                    </button>
+                </div>
+
+                <input
+                    type="text"
+                    x-model="bulkNote"
+                    placeholder="Optional shared note for buyers (e.g. Dispatched on morning route)..."
+                    class="flex-1 min-w-0 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-stone-900 px-3 py-2 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
+                >
+
+                <div class="grid grid-cols-3 sm:flex sm:flex-wrap gap-2 shrink-0">
+                    <button
+                        type="button"
+                        :disabled="bulkUpdating"
+                        @click="applyBulkStatus('received')"
+                        class="rounded-lg bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        Mark Received
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="bulkUpdating"
+                        @click="applyBulkStatus('in_progress')"
+                        class="rounded-lg bg-blue-700 hover:bg-blue-600 text-white px-3 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        Mark In Progress
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="bulkUpdating"
+                        @click="applyBulkStatus('delivered')"
+                        class="rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        Mark Delivered
+                    </button>
+                </div>
+            </div>
+        </template>
+
+        <template x-if="queueError !== ''">
+            <div class="rounded-xl border border-red-200 dark:border-red-900/80 bg-red-50 dark:bg-red-950/60 px-4 py-3 text-sm text-red-800 dark:text-red-300" x-text="queueError"></div>
+        </template>
+
+        <!-- Orders Queue Table / Mobile Cards -->
+        <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-xs overflow-hidden">
+            <template x-if="queueLoading">
+                <div class="p-8 sm:p-10 text-center text-sm text-stone-500 dark:text-stone-400">
+                    Loading incoming orders queue...
+                </div>
+            </template>
+
+            <template x-if="!queueLoading && queueOrders.length === 0 && queueError === ''">
+                <div class="p-8 sm:p-10 text-center text-sm text-stone-500 dark:text-stone-400">
+                    No orders matched your current queue filters.
+                </div>
+            </template>
+
+            <!-- Mobile Orders Queue Cards -->
+            <template x-if="!queueLoading && queueOrders.length > 0">
+                <div class="md:hidden divide-y divide-stone-200 dark:divide-stone-800">
+                    <div class="px-4 py-2.5 bg-stone-50 dark:bg-stone-950/60 flex items-center justify-between text-xs">
+                        <label class="inline-flex items-center gap-2 font-semibold text-stone-700 dark:text-stone-300 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                :checked="allQueuePageSelected()"
+                                @change="toggleSelectAllQueuePage()"
+                                class="rounded border-stone-300 dark:border-stone-600 text-emerald-600 focus:ring-emerald-500"
+                            >
+                            <span>Select all on page</span>
+                        </label>
+                        <span class="text-stone-500 dark:text-stone-400" x-text="queuePagination.total + ' matched'"></span>
+                    </div>
+
+                    <template x-for="order in queueOrders" :key="order.id">
+                        <div class="p-4 space-y-2.5" :class="isQueueOrderSelected(order.id) ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="flex items-start gap-2.5 min-w-0">
+                                    <input
+                                        type="checkbox"
+                                        :checked="isQueueOrderSelected(order.id)"
+                                        @change="toggleQueueOrderSelection(order.id)"
+                                        class="mt-1 rounded border-stone-300 dark:border-stone-600 text-emerald-600 focus:ring-emerald-500"
+                                    >
+                                    <div class="min-w-0">
+                                        <div class="font-mono text-sm font-bold text-stone-900 dark:text-stone-100 truncate" x-text="order.order_number"></div>
+                                        <div class="text-xs font-semibold text-stone-700 dark:text-stone-300 truncate" x-text="order.customer ? (order.customer.company_name || order.customer.contact_name) : 'Buyer'"></div>
+                                        <div class="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5" x-text="'Ordered: ' + order.ordered_at"></div>
+                                        <div x-show="order.po_number || order.requested_delivery_date" class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[11px] text-emerald-800 dark:text-emerald-300">
+                                            <span x-show="order.po_number" class="font-mono font-semibold" x-text="'PO: ' + order.po_number"></span>
+                                            <span x-show="order.requested_delivery_date" x-text="'Delivery: ' + order.requested_delivery_date"></span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <span
+                                    class="shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border"
+                                    :class="statusBadgeClass(order.status)"
+                                    x-text="statusLabel(order.status)"
+                                ></span>
+                            </div>
+
+                            <div class="flex items-center justify-between text-xs text-stone-600 dark:text-stone-400 pl-6">
+                                <span><strong class="text-stone-900 dark:text-stone-100" x-text="order.item_count ?? 0"></strong> item(s)</span>
+                                <span class="text-sm font-bold text-stone-900 dark:text-stone-100 font-mono" x-text="formatPrice(order.total_amount)"></span>
+                            </div>
+
+                            <div class="pl-6">
+                                <button
+                                    type="button"
+                                    @click="openOrderModal(order.id)"
+                                    class="w-full rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                                >
+                                    Manage Order
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </template>
+
+            <!-- Desktop Orders Queue Table -->
+            <template x-if="!queueLoading && queueOrders.length > 0">
+                <div class="hidden md:block overflow-x-auto">
+                    <table class="min-w-full divide-y divide-stone-200 dark:divide-stone-800 text-sm">
+                        <thead class="bg-stone-50 dark:bg-stone-950/60 text-xs uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                            <tr>
+                                <th class="px-4 py-3 text-left w-10">
+                                    <input
+                                        type="checkbox"
+                                        :checked="allQueuePageSelected()"
+                                        @change="toggleSelectAllQueuePage()"
+                                        aria-label="Select all orders on page"
+                                        class="rounded border-stone-300 dark:border-stone-600 text-emerald-600 focus:ring-emerald-500"
+                                    >
+                                </th>
+                                <th class="px-4 py-3 text-left font-semibold">Order # / PO</th>
+                                <th class="px-4 py-3 text-left font-semibold">Buyer</th>
+                                <th class="px-4 py-3 text-left font-semibold">
+                                    <button type="button" @click="toggleQueueSort('ordered_at')" class="inline-flex items-center gap-1 hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer uppercase">
+                                        <span>Ordered</span>
+                                        <span x-text="queueSortIndicator('ordered_at')"></span>
+                                    </button>
+                                </th>
+                                <th class="px-4 py-3 text-left font-semibold">
+                                    <button type="button" @click="toggleQueueSort('requested_delivery_date')" class="inline-flex items-center gap-1 hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer uppercase">
+                                        <span>Delivery</span>
+                                        <span x-text="queueSortIndicator('requested_delivery_date')"></span>
+                                    </button>
+                                </th>
+                                <th class="px-4 py-3 text-left font-semibold">
+                                    <button type="button" @click="toggleQueueSort('status')" class="inline-flex items-center gap-1 hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer uppercase">
+                                        <span>Status</span>
+                                        <span x-text="queueSortIndicator('status')"></span>
+                                    </button>
+                                </th>
+                                <th class="px-4 py-3 text-right font-semibold">Items</th>
+                                <th class="px-4 py-3 text-right font-semibold">
+                                    <button type="button" @click="toggleQueueSort('total_amount')" class="inline-flex items-center gap-1 hover:text-stone-900 dark:hover:text-stone-100 cursor-pointer uppercase">
+                                        <span>Total</span>
+                                        <span x-text="queueSortIndicator('total_amount')"></span>
+                                    </button>
+                                </th>
+                                <th class="px-4 py-3 text-right font-semibold">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-stone-100 dark:divide-stone-800">
+                            <template x-for="order in queueOrders" :key="order.id">
+                                <tr
+                                    class="hover:bg-stone-50/80 dark:hover:bg-stone-800/60"
+                                    :class="isQueueOrderSelected(order.id) ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''"
+                                >
+                                    <td class="px-4 py-3">
+                                        <input
+                                            type="checkbox"
+                                            :checked="isQueueOrderSelected(order.id)"
+                                            @change="toggleQueueOrderSelection(order.id)"
+                                            :aria-label="'Select order ' + order.order_number"
+                                            class="rounded border-stone-300 dark:border-stone-600 text-emerald-600 focus:ring-emerald-500"
+                                        >
+                                    </td>
+                                    <td class="px-4 py-3 whitespace-nowrap">
+                                        <div class="font-mono font-semibold text-stone-900 dark:text-stone-100" x-text="order.order_number"></div>
+                                        <div x-show="order.po_number" class="text-[11px] font-mono text-emerald-800 dark:text-emerald-300 mt-0.5" x-text="'PO: ' + order.po_number"></div>
+                                    </td>
+                                    <td class="px-4 py-3 max-w-[220px]">
+                                        <div class="font-semibold text-stone-900 dark:text-stone-100 truncate" x-text="order.customer ? (order.customer.company_name || order.customer.contact_name) : 'Buyer'"></div>
+                                        <div class="text-xs text-stone-500 dark:text-stone-400 truncate" x-text="order.customer ? order.customer.email : ''"></div>
+                                    </td>
+                                    <td class="px-4 py-3 text-stone-600 dark:text-stone-400 whitespace-nowrap text-xs" x-text="order.ordered_at"></td>
+                                    <td class="px-4 py-3 whitespace-nowrap text-xs">
+                                        <span x-show="order.requested_delivery_date" class="font-medium text-emerald-800 dark:text-emerald-300" x-text="order.requested_delivery_date"></span>
+                                        <span x-show="!order.requested_delivery_date" class="text-stone-400 dark:text-stone-500">&mdash;</span>
+                                    </td>
+                                    <td class="px-4 py-3 whitespace-nowrap">
+                                        <span
+                                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border"
+                                            :class="statusBadgeClass(order.status)"
+                                            x-text="statusLabel(order.status)"
+                                        ></span>
+                                    </td>
+                                    <td class="px-4 py-3 text-right text-stone-600 dark:text-stone-400" x-text="order.item_count ?? 0"></td>
+                                    <td class="px-4 py-3 text-right font-semibold text-stone-900 dark:text-stone-100 whitespace-nowrap font-mono" x-text="formatPrice(order.total_amount)"></td>
+                                    <td class="px-4 py-3 text-right whitespace-nowrap">
+                                        <button
+                                            type="button"
+                                            @click="openOrderModal(order.id)"
+                                            class="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 px-3 py-1 text-xs font-semibold transition-colors cursor-pointer"
+                                        >
+                                            Manage
+                                        </button>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </template>
+
+            <!-- Pagination Footer -->
+            <template x-if="!queueLoading && queuePagination.total > 0">
+                <div class="px-4 py-3 border-t border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-stone-600 dark:text-stone-400">
+                    <div>
+                        Showing <strong class="text-stone-900 dark:text-stone-100" x-text="queuePageStart()"></strong>&ndash;<strong class="text-stone-900 dark:text-stone-100" x-text="queuePageEnd()"></strong>
+                        of <strong class="text-stone-900 dark:text-stone-100" x-text="queuePagination.total"></strong> orders
+                    </div>
+                    <div class="flex items-center gap-2" x-show="queuePagination.total_pages > 1">
+                        <button
+                            type="button"
+                            :disabled="queuePagination.page <= 1"
+                            @click="goToQueuePage(queuePagination.page - 1)"
+                            class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 px-3 py-1.5 font-semibold text-stone-700 dark:text-stone-300 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                            Previous
+                        </button>
+                        <span>
+                            Page <strong class="text-stone-900 dark:text-stone-100" x-text="queuePagination.page"></strong>
+                            of <strong class="text-stone-900 dark:text-stone-100" x-text="queuePagination.total_pages"></strong>
+                        </span>
+                        <button
+                            type="button"
+                            :disabled="queuePagination.page >= queuePagination.total_pages"
+                            @click="goToQueuePage(queuePagination.page + 1)"
+                            class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 px-3 py-1.5 font-semibold text-stone-700 dark:text-stone-300 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                            Next
+                        </button>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </div>
+
     <!-- ===================== TAB 1: COMPANIES & ORDERS ===================== -->
-    <div x-show="activeTab === 'companies'" class="space-y-5 sm:space-y-6">
+    <div x-show="activeTab === 'companies'" x-cloak class="space-y-5 sm:space-y-6">
         <!-- Supplier KPI Cards -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">

@@ -1,15 +1,37 @@
 import { apiRequest, formatCurrency, getBasePath } from '../shared/api.js';
+import {
+  DATE_PRESET_OPTIONS,
+  computeDatePresetRange,
+  detectActiveDatePreset,
+  type DatePresetId,
+  type DatePresetOption,
+} from '../shared/datePresets.js';
 import type {
   Category,
+  DeliverySchedulePreset,
   Order,
   OrderItem,
+  OrderSortDir,
   OrderStatus,
+  OrdersPagination,
   Product,
+  SupplierBulkStatusPayload,
   SupplierCompaniesSummary,
   SupplierCompanyCard,
   SupplierInventorySummary,
+  SupplierOrderSortBy,
+  SupplierOrdersStatusCounts,
+  SupplierOrdersSummary,
+  SupplierTab,
   Unit,
 } from '../types/index.js';
+
+interface SupplierOrdersPayload {
+  orders: Order[];
+  summary: SupplierOrdersSummary;
+  status_counts: SupplierOrdersStatusCounts;
+  pagination: OrdersPagination;
+}
 
 interface SupplierCompaniesPayload {
   companies: SupplierCompanyCard[];
@@ -62,6 +84,68 @@ interface ProductFormState {
   is_active: boolean;
 }
 
+interface DeliveryScheduleOption {
+  id: DeliverySchedulePreset;
+  label: string;
+}
+
+interface StatusPillOption {
+  id: string;
+  label: string;
+}
+
+const DELIVERY_SCHEDULE_OPTIONS: readonly DeliveryScheduleOption[] = [
+  { id: 'all', label: 'All Delivery Dates' },
+  { id: 'overdue', label: 'Overdue' },
+  { id: 'due_today', label: 'Due Today' },
+  { id: 'due_tomorrow', label: 'Due Tomorrow' },
+  { id: 'upcoming_7d', label: 'Next 7 Days' },
+];
+
+const QUEUE_STATUS_PILLS: readonly StatusPillOption[] = [
+  { id: 'all', label: 'All' },
+  { id: 'pending', label: 'Pending' },
+  { id: 'received', label: 'Received' },
+  { id: 'in_progress', label: 'In Progress' },
+  { id: 'delivered', label: 'Delivered' },
+  { id: 'declined', label: 'Declined' },
+  { id: 'cancelled', label: 'Cancelled' },
+];
+
+const EMPTY_ORDERS_SUMMARY: SupplierOrdersSummary = {
+  count: 0,
+  active_revenue: 0,
+  delivered_revenue: 0,
+  pending_count: 0,
+  received_count: 0,
+  in_progress_count: 0,
+  delivered_count: 0,
+  declined_count: 0,
+  cancelled_count: 0,
+  overdue_count: 0,
+  due_today_count: 0,
+  due_tomorrow_count: 0,
+  upcoming_7d_count: 0,
+};
+
+const EMPTY_STATUS_COUNTS: SupplierOrdersStatusCounts = {
+  all: 0,
+  pending: 0,
+  received: 0,
+  in_progress: 0,
+  delivered: 0,
+  declined: 0,
+  cancelled: 0,
+};
+
+const EMPTY_PAGINATION: OrdersPagination = {
+  page: 1,
+  per_page: 15,
+  total: 0,
+  total_pages: 0,
+  paginated: true,
+};
+
 const EMPTY_COMPANIES_SUMMARY: SupplierCompaniesSummary = {
   total_companies: 0,
   total_orders: 0,
@@ -101,14 +185,49 @@ function createEmptyProductForm(): ProductFormState {
   };
 }
 
+function normalizeTab(tab: unknown): SupplierTab {
+  if (tab === 'companies' || tab === 'inventory' || tab === 'profile') {
+    return tab;
+  }
+  return 'orders';
+}
+
 export interface SupplierDashboardComponent {
-  activeTab: 'companies' | 'inventory' | 'profile';
+  activeTab: SupplierTab;
+
+  // Unified Orders Queue state
+  queueOrders: Order[];
+  queueSummary: SupplierOrdersSummary;
+  queueStatusCounts: SupplierOrdersStatusCounts;
+  queuePagination: OrdersPagination;
+  queueLoading: boolean;
+  queueError: string;
+  queueLoaded: boolean;
+  queueStatusFilter: string;
+  queueDeliverySchedule: DeliverySchedulePreset;
+  queueDateFrom: string;
+  queueDateTo: string;
+  queueBuyerSearch: string;
+  queueOrderNumber: string;
+  queuePoNumber: string;
+  queueProductSearch: string;
+  queueSortBy: SupplierOrderSortBy;
+  queueSortDir: OrderSortDir;
+  queuePage: number;
+  queuePerPage: number;
+  selectedQueueOrderIds: number[];
+  bulkNote: string;
+  bulkUpdating: boolean;
+  datePresetOptions: readonly DatePresetOption[];
+  deliveryScheduleOptions: readonly DeliveryScheduleOption[];
+  queueStatusPills: readonly StatusPillOption[];
 
   // Companies & Orders state
   companies: SupplierCompanyCard[];
   companiesSummary: SupplierCompaniesSummary;
   companiesLoading: boolean;
   companiesError: string;
+  companiesLoaded: boolean;
   companySearch: string;
 
   // Selected Company Orders drawer/panel state
@@ -148,7 +267,28 @@ export interface SupplierDashboardComponent {
   deletingProductId: number | null;
 
   init(): Promise<void>;
-  switchTab(tab: 'companies' | 'inventory' | 'profile'): Promise<void>;
+  switchTab(tab: SupplierTab): Promise<void>;
+
+  // Unified Orders Queue methods
+  loadOrdersQueue(resetPage?: boolean): Promise<void>;
+  selectQueueStatus(status: string): Promise<void>;
+  selectDeliverySchedule(preset: DeliverySchedulePreset): Promise<void>;
+  applyQueueDatePreset(preset: DatePresetId): Promise<void>;
+  isQueueDatePresetActive(preset: DatePresetId): boolean;
+  clearQueueFilters(): Promise<void>;
+  toggleQueueSort(column: SupplierOrderSortBy): Promise<void>;
+  queueSortIndicator(column: SupplierOrderSortBy): string;
+  goToQueuePage(page: number): Promise<void>;
+  queuePageStart(): number;
+  queuePageEnd(): number;
+  queueStatusCount(statusId: string): number;
+  isQueueOrderSelected(orderId: number): boolean;
+  toggleQueueOrderSelection(orderId: number): void;
+  allQueuePageSelected(): boolean;
+  toggleSelectAllQueuePage(): void;
+  clearQueueSelection(): void;
+  selectedQueueActiveRevenue(): number;
+  applyBulkStatus(targetStatus: 'received' | 'in_progress' | 'delivered'): Promise<void>;
 
   // Companies methods
   loadCompanies(): Promise<void>;
@@ -181,15 +321,42 @@ export interface SupplierDashboardComponent {
 }
 
 export function supplierDashboardPage(
-  initialTab: 'companies' | 'inventory' | 'profile' = 'companies'
+  initialTab: SupplierTab = 'orders'
 ): SupplierDashboardComponent {
   return {
     activeTab: initialTab,
 
+    queueOrders: [],
+    queueSummary: { ...EMPTY_ORDERS_SUMMARY },
+    queueStatusCounts: { ...EMPTY_STATUS_COUNTS },
+    queuePagination: { ...EMPTY_PAGINATION },
+    queueLoading: false,
+    queueError: '',
+    queueLoaded: false,
+    queueStatusFilter: 'all',
+    queueDeliverySchedule: 'all',
+    queueDateFrom: '',
+    queueDateTo: '',
+    queueBuyerSearch: '',
+    queueOrderNumber: '',
+    queuePoNumber: '',
+    queueProductSearch: '',
+    queueSortBy: 'ordered_at',
+    queueSortDir: 'desc',
+    queuePage: 1,
+    queuePerPage: 15,
+    selectedQueueOrderIds: [],
+    bulkNote: '',
+    bulkUpdating: false,
+    datePresetOptions: DATE_PRESET_OPTIONS,
+    deliveryScheduleOptions: DELIVERY_SCHEDULE_OPTIONS,
+    queueStatusPills: QUEUE_STATUS_PILLS,
+
     companies: [],
     companiesSummary: { ...EMPTY_COMPANIES_SUMMARY },
-    companiesLoading: true,
+    companiesLoading: false,
     companiesError: '',
+    companiesLoaded: false,
     companySearch: '',
 
     selectedCompany: null,
@@ -226,13 +393,15 @@ export function supplierDashboardPage(
 
     async init(): Promise<void> {
       if (this.activeTab === 'inventory') {
-        await Promise.all([this.loadInventory(), this.loadCompanies()]);
-      } else {
+        await Promise.all([this.loadInventory(), this.loadOrdersQueue(false)]);
+      } else if (this.activeTab === 'companies') {
         await this.loadCompanies();
+      } else {
+        await this.loadOrdersQueue(false);
       }
     },
 
-    async switchTab(tab: 'companies' | 'inventory' | 'profile'): Promise<void> {
+    async switchTab(tab: SupplierTab): Promise<void> {
       this.activeTab = tab;
       const base = getBasePath();
       const targetUrl = tab === 'inventory' ? `${base}/supplier/inventory` : `${base}/supplier`;
@@ -240,10 +409,288 @@ export function supplierDashboardPage(
         window.history.replaceState({}, '', targetUrl);
       }
 
-      if (tab === 'inventory' && !this.inventoryLoaded) {
+      if (tab === 'orders' && !this.queueLoaded) {
+        await this.loadOrdersQueue(false);
+      } else if (tab === 'companies' && !this.companiesLoaded) {
+        await this.loadCompanies();
+      } else if (tab === 'inventory' && !this.inventoryLoaded) {
         await this.loadInventory();
       } else if (tab === 'profile') {
         window.dispatchEvent(new CustomEvent('profile-tab-activated'));
+      }
+    },
+
+    async loadOrdersQueue(resetPage = false): Promise<void> {
+      if (resetPage) {
+        this.queuePage = 1;
+      }
+
+      this.queueLoading = true;
+      this.queueError = '';
+
+      const params = new URLSearchParams();
+      if (this.queueStatusFilter !== 'all') {
+        params.set('status', this.queueStatusFilter);
+      }
+      if (this.queueDeliverySchedule !== 'all') {
+        params.set('delivery_schedule', this.queueDeliverySchedule);
+      }
+      if (this.queueDateFrom.trim() !== '') {
+        params.set('date_from', this.queueDateFrom.trim());
+      }
+      if (this.queueDateTo.trim() !== '') {
+        params.set('date_to', this.queueDateTo.trim());
+      }
+      if (this.queueBuyerSearch.trim() !== '') {
+        params.set('buyer_search', this.queueBuyerSearch.trim());
+      }
+      if (this.queueOrderNumber.trim() !== '') {
+        params.set('order_number', this.queueOrderNumber.trim());
+      }
+      if (this.queuePoNumber.trim() !== '') {
+        params.set('po_number', this.queuePoNumber.trim());
+      }
+      if (this.queueProductSearch.trim() !== '') {
+        params.set('product_search', this.queueProductSearch.trim());
+      }
+      params.set('sort_by', this.queueSortBy);
+      params.set('sort_dir', this.queueSortDir);
+      params.set('page', String(this.queuePage));
+      params.set('per_page', String(this.queuePerPage));
+
+      try {
+        const res = await apiRequest<SupplierOrdersPayload>(
+          `/supplier/orders?${params.toString()}`
+        );
+        if (!res.success || !res.data) {
+          this.queueError = res.message ?? 'Unable to load incoming orders queue.';
+          this.queueOrders = [];
+          this.queueSummary = { ...EMPTY_ORDERS_SUMMARY };
+          this.queueStatusCounts = { ...EMPTY_STATUS_COUNTS };
+          this.queuePagination = { ...EMPTY_PAGINATION };
+          this.selectedQueueOrderIds = [];
+          return;
+        }
+
+        this.queueOrders = res.data.orders;
+        this.queueSummary = res.data.summary;
+        this.queueStatusCounts = res.data.status_counts;
+        this.queuePagination = res.data.pagination;
+        this.queuePage = res.data.pagination.page;
+        this.queueLoaded = true;
+
+        // Retain only selections that remain visible on the current page
+        const visibleIds = new Set(this.queueOrders.map((o) => o.id));
+        this.selectedQueueOrderIds = this.selectedQueueOrderIds.filter((id) => visibleIds.has(id));
+      } catch {
+        this.queueError = 'Network error while loading incoming orders.';
+      } finally {
+        this.queueLoading = false;
+      }
+    },
+
+    async selectQueueStatus(status: string): Promise<void> {
+      this.queueStatusFilter = status;
+      this.selectedQueueOrderIds = [];
+      await this.loadOrdersQueue(true);
+    },
+
+    async selectDeliverySchedule(preset: DeliverySchedulePreset): Promise<void> {
+      this.queueDeliverySchedule = preset;
+      this.selectedQueueOrderIds = [];
+      await this.loadOrdersQueue(true);
+    },
+
+    async applyQueueDatePreset(preset: DatePresetId): Promise<void> {
+      const range = computeDatePresetRange(preset);
+      this.queueDateFrom = range.dateFrom;
+      this.queueDateTo = range.dateTo;
+      await this.loadOrdersQueue(true);
+    },
+
+    isQueueDatePresetActive(preset: DatePresetId): boolean {
+      return detectActiveDatePreset(this.queueDateFrom, this.queueDateTo) === preset;
+    },
+
+    async clearQueueFilters(): Promise<void> {
+      this.queueStatusFilter = 'all';
+      this.queueDeliverySchedule = 'all';
+      this.queueDateFrom = '';
+      this.queueDateTo = '';
+      this.queueBuyerSearch = '';
+      this.queueOrderNumber = '';
+      this.queuePoNumber = '';
+      this.queueProductSearch = '';
+      this.queueSortBy = 'ordered_at';
+      this.queueSortDir = 'desc';
+      this.selectedQueueOrderIds = [];
+      await this.loadOrdersQueue(true);
+    },
+
+    async toggleQueueSort(column: SupplierOrderSortBy): Promise<void> {
+      if (this.queueSortBy === column) {
+        this.queueSortDir = this.queueSortDir === 'desc' ? 'asc' : 'desc';
+      } else {
+        this.queueSortBy = column;
+        this.queueSortDir = column === 'requested_delivery_date' ? 'asc' : 'desc';
+      }
+      await this.loadOrdersQueue(true);
+    },
+
+    queueSortIndicator(column: SupplierOrderSortBy): string {
+      if (this.queueSortBy !== column) {
+        return '';
+      }
+      return this.queueSortDir === 'asc' ? '↑' : '↓';
+    },
+
+    async goToQueuePage(page: number): Promise<void> {
+      if (
+        page < 1 ||
+        (this.queuePagination.total_pages > 0 && page > this.queuePagination.total_pages)
+      ) {
+        return;
+      }
+      this.queuePage = page;
+      this.selectedQueueOrderIds = [];
+      await this.loadOrdersQueue(false);
+    },
+
+    queuePageStart(): number {
+      if (this.queuePagination.total === 0) {
+        return 0;
+      }
+      return (this.queuePagination.page - 1) * this.queuePagination.per_page + 1;
+    },
+
+    queuePageEnd(): number {
+      return Math.min(
+        this.queuePagination.page * this.queuePagination.per_page,
+        this.queuePagination.total
+      );
+    },
+
+    queueStatusCount(statusId: string): number {
+      const counts = this.queueStatusCounts;
+      switch (statusId) {
+        case 'pending':
+          return counts.pending;
+        case 'received':
+          return counts.received;
+        case 'in_progress':
+          return counts.in_progress;
+        case 'delivered':
+          return counts.delivered;
+        case 'declined':
+          return counts.declined;
+        case 'cancelled':
+          return counts.cancelled;
+        default:
+          return counts.all;
+      }
+    },
+
+    isQueueOrderSelected(orderId: number): boolean {
+      return this.selectedQueueOrderIds.includes(orderId);
+    },
+
+    toggleQueueOrderSelection(orderId: number): void {
+      if (this.selectedQueueOrderIds.includes(orderId)) {
+        this.selectedQueueOrderIds = this.selectedQueueOrderIds.filter((id) => id !== orderId);
+      } else {
+        this.selectedQueueOrderIds = [...this.selectedQueueOrderIds, orderId];
+      }
+    },
+
+    allQueuePageSelected(): boolean {
+      if (this.queueOrders.length === 0) {
+        return false;
+      }
+      return this.queueOrders.every((o) => this.selectedQueueOrderIds.includes(o.id));
+    },
+
+    toggleSelectAllQueuePage(): void {
+      if (this.allQueuePageSelected()) {
+        this.selectedQueueOrderIds = [];
+      } else {
+        this.selectedQueueOrderIds = this.queueOrders.map((o) => o.id);
+      }
+    },
+
+    clearQueueSelection(): void {
+      this.selectedQueueOrderIds = [];
+      this.bulkNote = '';
+    },
+
+    selectedQueueActiveRevenue(): number {
+      if (this.selectedQueueOrderIds.length === 0) {
+        return this.queueSummary.active_revenue;
+      }
+      const includeExcluded =
+        this.queueStatusFilter === 'declined' || this.queueStatusFilter === 'cancelled';
+      const selectedSet = new Set(this.selectedQueueOrderIds);
+      let cents = 0;
+      for (const order of this.queueOrders) {
+        if (!selectedSet.has(order.id)) {
+          continue;
+        }
+        const isExcluded = order.status === 'declined' || order.status === 'cancelled';
+        if (includeExcluded || !isExcluded) {
+          cents += Math.round(order.total_amount * 100);
+        }
+      }
+      return Math.round(cents) / 100;
+    },
+
+    async applyBulkStatus(targetStatus: 'received' | 'in_progress' | 'delivered'): Promise<void> {
+      if (this.bulkUpdating || this.selectedQueueOrderIds.length === 0) {
+        return;
+      }
+
+      const label = this.statusLabel(targetStatus);
+      const count = this.selectedQueueOrderIds.length;
+      const confirmed = window.confirm(
+        `Mark ${count} selected ${count === 1 ? 'order' : 'orders'} as "${label}"? Buyers will be notified by email for each updated order.`
+      );
+      if (!confirmed) {
+        return;
+      }
+
+      this.bulkUpdating = true;
+      const toast = window.Alpine.store('toast');
+
+      try {
+        const res = await apiRequest<SupplierBulkStatusPayload>('/supplier/orders/bulk-status', {
+          method: 'POST',
+          body: JSON.stringify({
+            order_ids: this.selectedQueueOrderIds,
+            status: targetStatus,
+            note: this.bulkNote.trim(),
+          }),
+        });
+
+        if (!res.success || !res.data) {
+          toast.push(res.message ?? 'Bulk status update failed.', 'error');
+          return;
+        }
+
+        const updatedCount = res.data.summary.updated_count;
+        toast.push(res.data.message, updatedCount > 0 ? 'success' : 'info');
+        this.selectedQueueOrderIds = [];
+        this.bulkNote = '';
+
+        const refreshes: Array<Promise<void>> = [this.loadOrdersQueue(false)];
+        if (this.companiesLoaded) {
+          refreshes.push(this.loadCompanies());
+        }
+        if (this.selectedCompany) {
+          refreshes.push(this.loadCompanyOrders());
+        }
+        await Promise.all(refreshes);
+      } catch {
+        toast.push('Network error during bulk status update.', 'error');
+      } finally {
+        this.bulkUpdating = false;
       }
     },
 
@@ -268,6 +715,7 @@ export function supplierDashboardPage(
         }
         this.companies = res.data.companies;
         this.companiesSummary = res.data.summary;
+        this.companiesLoaded = true;
 
         // Refresh selectedCompany card stats if open
         if (this.selectedCompany) {
@@ -405,11 +853,20 @@ export function supplierDashboardPage(
         this.statusNote = '';
         toast.push(res.data.message, 'success');
 
-        // Refresh company orders & summary cards in background
-        await Promise.all([this.loadCompanyOrders(), this.loadCompanies()]);
-        if (this.inventoryLoaded && nextStatus === 'declined') {
-          await this.loadInventory();
+        const refreshes: Array<Promise<void>> = [];
+        if (this.queueLoaded) {
+          refreshes.push(this.loadOrdersQueue(false));
         }
+        if (this.selectedCompany) {
+          refreshes.push(this.loadCompanyOrders());
+        }
+        if (this.companiesLoaded) {
+          refreshes.push(this.loadCompanies());
+        }
+        if (this.inventoryLoaded && nextStatus === 'declined') {
+          refreshes.push(this.loadInventory());
+        }
+        await Promise.all(refreshes);
       } catch {
         toast.push('Network error while updating order status.', 'error');
       } finally {
@@ -663,6 +1120,6 @@ export function supplierDashboardPage(
 
 document.addEventListener('alpine:init', () => {
   window.Alpine.data('supplierDashboardPage', (tab?: unknown) =>
-    supplierDashboardPage(tab === 'inventory' ? 'inventory' : 'companies')
+    supplierDashboardPage(normalizeTab(tab))
   );
 });

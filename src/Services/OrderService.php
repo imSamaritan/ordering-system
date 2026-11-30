@@ -23,6 +23,11 @@ final class OrderService
         'cancelled' => [],
     ];
 
+    /** @var list<string> */
+    public const BULK_ALLOWED_TARGET_STATUSES = ['received', 'in_progress', 'delivered'];
+
+    public const MAX_BULK_ORDERS = 50;
+
     public function __construct(
         private readonly Connection $db,
         private readonly ProductRepository $productRepository,
@@ -535,6 +540,158 @@ HTML;
             ),
             'order' => $updatedOrder,
             'email_sent' => $emailSent,
+        ];
+    }
+
+    /**
+     * Bulk transitions multiple orders to a forward fulfillment status (received, in_progress, delivered).
+     * Declined is intentionally disallowed in bulk mode so each decline receives individual review.
+     *
+     * @param list<mixed> $rawOrderIds
+     * @return array{
+     *   ok: bool,
+     *   status: int,
+     *   message: string,
+     *   errors?: array<string, string>,
+     *   updated?: list<array{id: int, order_number: string, status: string, email_sent: bool}>,
+     *   skipped?: list<array{order_id: int, reason: string}>,
+     *   summary?: array{requested: int, updated_count: int, skipped_count: int, emails_sent: int}
+     * }
+     */
+    public function bulkTransitionOrderStatus(
+        array $rawOrderIds,
+        string $newStatus,
+        int $supplierUserId,
+        ?string $note = null
+    ): array {
+        $normalizedStatus = strtolower(trim($newStatus));
+        if (!in_array($normalizedStatus, self::BULK_ALLOWED_TARGET_STATUSES, true)) {
+            $message = $normalizedStatus === 'declined'
+                ? 'Bulk status updates cannot decline orders. Please decline orders individually.'
+                : 'Invalid bulk target status. Allowed values: received, in_progress, delivered.';
+
+            return [
+                'ok' => false,
+                'status' => 422,
+                'message' => $message,
+                'errors' => ['status' => $message],
+            ];
+        }
+
+        $trimmedNote = $note !== null ? trim($note) : '';
+        if (mb_strlen($trimmedNote) > 1000) {
+            return [
+                'ok' => false,
+                'status' => 422,
+                'message' => 'Status note must not exceed 1000 characters.',
+                'errors' => ['note' => 'Note must not exceed 1000 characters.'],
+            ];
+        }
+
+        $orderIds = [];
+        foreach ($rawOrderIds as $rawId) {
+            $id = filter_var($rawId, FILTER_VALIDATE_INT);
+            if ($id === false || $id <= 0) {
+                return [
+                    'ok' => false,
+                    'status' => 422,
+                    'message' => 'All order_ids must be valid positive integers.',
+                    'errors' => ['order_ids' => 'Invalid order ID in bulk request.'],
+                ];
+            }
+            $orderIds[$id] = $id;
+        }
+        $uniqueOrderIds = array_values($orderIds);
+
+        if ($uniqueOrderIds === []) {
+            return [
+                'ok' => false,
+                'status' => 422,
+                'message' => 'Select at least one order to update.',
+                'errors' => ['order_ids' => 'At least one order ID is required.'],
+            ];
+        }
+
+        if (count($uniqueOrderIds) > self::MAX_BULK_ORDERS) {
+            return [
+                'ok' => false,
+                'status' => 422,
+                'message' => sprintf('You can update at most %d orders in a single bulk action.', self::MAX_BULK_ORDERS),
+                'errors' => ['order_ids' => sprintf('Maximum %d orders per bulk request.', self::MAX_BULK_ORDERS)],
+            ];
+        }
+
+        $updated = [];
+        $skipped = [];
+        $emailsSent = 0;
+
+        foreach ($uniqueOrderIds as $orderId) {
+            $result = $this->transitionOrderStatus(
+                $orderId,
+                $normalizedStatus,
+                $supplierUserId,
+                $trimmedNote !== '' ? $trimmedNote : null
+            );
+
+            if ($result['ok'] && isset($result['order'])) {
+                $emailSent = (bool) ($result['email_sent'] ?? false);
+                if ($emailSent) {
+                    $emailsSent++;
+                }
+                $updated[] = [
+                    'id' => (int) $result['order']['id'],
+                    'order_number' => (string) $result['order']['order_number'],
+                    'status' => (string) $result['order']['status'],
+                    'email_sent' => $emailSent,
+                ];
+            } else {
+                $skipped[] = [
+                    'order_id' => $orderId,
+                    'reason' => $result['message'],
+                ];
+            }
+        }
+
+        $requestedCount = count($uniqueOrderIds);
+        $updatedCount = count($updated);
+        $skippedCount = count($skipped);
+        $label = self::formatStatusLabel($normalizedStatus);
+
+        if ($updatedCount === 0) {
+            $message = sprintf(
+                'No orders were updated to %s (%d skipped due to invalid transition or missing order).',
+                $label,
+                $skippedCount
+            );
+        } elseif ($skippedCount > 0) {
+            $message = sprintf(
+                'Updated %d of %d orders to %s (%d skipped).',
+                $updatedCount,
+                $requestedCount,
+                $label,
+                $skippedCount
+            );
+        } else {
+            $message = sprintf(
+                'Updated %d %s to %s.',
+                $updatedCount,
+                $updatedCount === 1 ? 'order' : 'orders',
+                $label
+            );
+        }
+
+        return [
+            'ok' => true,
+            'status' => 200,
+            'message' => $message,
+            'updated' => $updated,
+            'skipped' => $skipped,
+            'summary' => [
+                'requested' => $requestedCount,
+                'updated_count' => $updatedCount,
+                'skipped_count' => $skippedCount,
+                'emails_sent' => $emailsSent,
+            ],
         ];
     }
 
