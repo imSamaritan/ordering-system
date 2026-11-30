@@ -10,29 +10,47 @@ export interface AuthStore {
 }
 
 export function createAuthStore(): AuthStore {
+  let initPromise: Promise<void> | null = null;
+  let initialized = false;
+
   return {
     user: null,
     loading: false,
 
     async init(): Promise<void> {
-      this.loading = true;
-      try {
-        const res = await apiRequest<{ user: User }>('/auth/me');
-        this.user = res.success && res.data ? res.data.user : null;
-        if (this.user?.role === 'supplier') {
-          const cart = window.Alpine?.store('cart') as CartStore | undefined;
-          cart?.close();
-        }
-      } catch {
-        this.user = null;
-      } finally {
-        this.loading = false;
+      if (initialized) {
+        return;
       }
+      if (initPromise) {
+        return initPromise;
+      }
+
+      this.loading = true;
+      initPromise = (async () => {
+        try {
+          const res = await apiRequest<{ user: User }>('/auth/me');
+          this.user = res.success && res.data ? res.data.user : null;
+          if (this.user?.role === 'supplier') {
+            const cart = window.Alpine?.store('cart') as CartStore | undefined;
+            cart?.close();
+          }
+          initialized = true;
+        } catch {
+          this.user = null;
+          initialized = true;
+        } finally {
+          this.loading = false;
+          initPromise = null;
+        }
+      })();
+
+      return initPromise;
     },
 
     async logout(): Promise<void> {
       await apiRequest('/auth/logout', { method: 'POST' });
       this.user = null;
+      initialized = false;
     },
   };
 }

@@ -19,8 +19,14 @@ test.describe('Production Smoke Suite', () => {
   }) => {
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
+    let authMeRequests = 0;
 
     page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('request', (req) => {
+      if (req.url().endsWith('/api/v1/auth/me')) {
+        authMeRequests += 1;
+      }
+    });
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
         const text = msg.text();
@@ -47,6 +53,7 @@ test.describe('Production Smoke Suite', () => {
     await page.getByRole('button', { name: 'Reset Filters' }).click();
     await expect(cards.first()).toBeVisible();
 
+    expect(authMeRequests).toBe(1);
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });

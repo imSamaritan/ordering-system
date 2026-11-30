@@ -14,17 +14,11 @@ declare global {
 window.Alpine = Alpine;
 
 Alpine.store('theme', createThemeStore());
-Alpine.store('auth', createAuthStore());
 Alpine.store('cart', createCartStore());
+Alpine.store('auth', createAuthStore());
 Alpine.store('toast', createToastStore());
 Alpine.data('cartDrawer', cartDrawer);
 
 document.addEventListener('DOMContentLoaded', () => {
-  const theme = Alpine.store('theme');
-  theme.init();
   Alpine.start();
-  const cart = Alpine.store('cart');
-  cart.init();
-  const auth = Alpine.store('auth');
-  void auth.init();
 });
