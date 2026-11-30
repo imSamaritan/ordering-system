@@ -1,4 +1,5 @@
 import Alpine from 'alpinejs';
+import { accountProfilePanel } from './accountProfile.js';
 import { createAuthStore } from './authStore.js';
 import { cartDrawer } from './cartDrawer.js';
 import { createCartStore } from './cartStore.js';
@@ -18,6 +19,7 @@ Alpine.store('cart', createCartStore());
 Alpine.store('auth', createAuthStore());
 Alpine.store('toast', createToastStore());
 Alpine.data('cartDrawer', cartDrawer);
+Alpine.data('accountProfilePanel', accountProfilePanel);
 
 document.addEventListener('DOMContentLoaded', () => {
   Alpine.start();

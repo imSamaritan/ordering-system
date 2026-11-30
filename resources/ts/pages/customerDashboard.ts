@@ -86,7 +86,7 @@ const EMPTY_PAGINATION: OrdersPagination = {
 };
 
 export interface CustomerDashboardComponent {
-  activeTab: 'orders' | 'templates' | 'insights';
+  activeTab: 'orders' | 'templates' | 'insights' | 'profile';
   orders: Order[];
   summary: CustomerOrdersSummary;
   pagination: OrdersPagination;
@@ -143,7 +143,7 @@ export interface CustomerDashboardComponent {
   deletingTemplate: OrderTemplate | null;
   deletingTemplateBusy: boolean;
   init(): Promise<void>;
-  setTab(tab: 'orders' | 'templates' | 'insights'): void;
+  setTab(tab: 'orders' | 'templates' | 'insights' | 'profile'): void;
   loadOrders(): Promise<void>;
   loadTemplates(): Promise<void>;
   loadAnalytics(timeframe?: AnalyticsTimeframe): Promise<void>;
@@ -283,12 +283,14 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       await Promise.all([this.loadOrders(), this.loadTemplates()]);
     },
 
-    setTab(tab: 'orders' | 'templates' | 'insights'): void {
+    setTab(tab: 'orders' | 'templates' | 'insights' | 'profile'): void {
       this.activeTab = tab;
       if (tab === 'templates') {
         void this.loadTemplates();
       } else if (tab === 'insights' && this.analytics === null && !this.analyticsLoading) {
         void this.loadAnalytics();
+      } else if (tab === 'profile') {
+        window.dispatchEvent(new CustomEvent('profile-tab-activated'));
       }
     },
 

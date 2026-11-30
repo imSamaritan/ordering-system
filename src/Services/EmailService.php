@@ -126,6 +126,14 @@ final class EmailService
             }
             $fromName = trim((string) ($this->smtpSettings['from_name'] ?? 'Produce & Inventory Ordering System'));
 
+            // Align Message-ID, EHLO/HELO hostname, and envelope Sender with the From domain
+            $fromDomain = self::extractDomain($fromEmail);
+            if ($fromDomain !== null) {
+                $mailer->Hostname = $fromDomain;
+                $mailer->Helo = $fromDomain;
+            }
+            $mailer->XMailer = ' ';
+
             $mailer->setFrom($fromEmail, $fromName, true);
 
             $replyTo = trim((string) ($this->smtpSettings['reply_to'] ?? ''));
@@ -134,6 +142,8 @@ final class EmailService
             }
 
             $mailer->addAddress($recipientEmail, $recipientName);
+            $mailer->addCustomHeader('Auto-Submitted', 'auto-generated');
+            $mailer->addCustomHeader('X-Auto-Response-Suppress', 'OOF, AutoReply');
 
             $mailer->isHTML(true);
             $mailer->Subject = $subject;
@@ -170,6 +180,29 @@ final class EmailService
 
             return ['sent' => false, 'error' => $error];
         }
+    }
+
+    /**
+     * Extracts and validates the domain portion of an email address for Message-ID/HELO alignment.
+     */
+    public static function extractDomain(string $email): ?string
+    {
+        $trimmed = strtolower(trim($email));
+        $atPos = strrpos($trimmed, '@');
+        if ($atPos === false) {
+            return null;
+        }
+
+        $domain = substr($trimmed, $atPos + 1);
+        if ($domain === '' || !str_contains($domain, '.')) {
+            return null;
+        }
+
+        if (preg_match('/^[a-z0-9.-]+$/', $domain) !== 1) {
+            return null;
+        }
+
+        return $domain;
     }
 
     private function safeLog(

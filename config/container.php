@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Controllers\AccountProfileController;
 use App\Controllers\AuthController;
 use App\Controllers\CatalogController;
 use App\Controllers\CustomerDashboardController;
@@ -247,4 +248,18 @@ return [
         $c->get(InventoryService::class),
         $c->get(PhpRenderer::class)
     ),
+
+    AccountProfileController::class => static function (ContainerInterface $container): AccountProfileController {
+        /** @var array<string, mixed> $settings */
+        $settings = $container->get('settings');
+
+        return new AccountProfileController(
+            $container->get(UserRepository::class),
+            $container->get(EmailLogRepository::class),
+            $container->get(EmailService::class),
+            (string) ($settings['app']['url'] ?? 'http://localhost/projects/ordering-system'),
+            (string) ($settings['app']['name'] ?? 'Produce & Inventory Ordering System'),
+            (string) ($settings['app']['timezone'] ?? Timezone::DEFAULT_TIMEZONE)
+        );
+    },
 ];

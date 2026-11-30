@@ -123,6 +123,20 @@ $base = $basePath ?? '';
         >
             <span>Insights</span>
         </button>
+
+        <button
+            type="button"
+            role="tab"
+            :aria-selected="(activeTab === 'profile').toString()"
+            @click="setTab('profile')"
+            data-dashboard-tab="profile"
+            :class="activeTab === 'profile'
+                ? 'border-emerald-700 dark:border-emerald-400 text-emerald-900 dark:text-emerald-300'
+                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'"
+            class="inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer"
+        >
+            <span>Profile &amp; Settings</span>
+        </button>
     </div>
 
     <!-- Orders Tab Panel -->
@@ -783,6 +797,11 @@ $base = $basePath ?? '';
                 </div>
             </div>
         </template>
+    </div>
+
+    <!-- Profile & Settings Tab Panel -->
+    <div x-show="activeTab === 'profile'" x-cloak>
+        <?php require dirname(__DIR__) . '/partials/profile_settings.php'; ?>
     </div>
 
     <!-- Saved Lists Tab Panel -->

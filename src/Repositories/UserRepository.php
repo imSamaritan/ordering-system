@@ -82,6 +82,28 @@ final class UserRepository
     }
 
     /**
+     * Updates editable profile fields for an authenticated user.
+     *
+     * @param array{
+     *   company_name: ?string,
+     *   contact_name: string,
+     *   phone: ?string,
+     *   location: ?string
+     * } $fields
+     */
+    public function updateProfile(int $userId, array $fields): void
+    {
+        $this->db->query(
+            'UPDATE users SET company_name = %sN, contact_name = %s, phone = %sN, location = %sN, updated_at = NOW() WHERE id = %i',
+            $fields['company_name'],
+            $fields['contact_name'],
+            $fields['phone'],
+            $fields['location'],
+            $userId
+        );
+    }
+
+    /**
      * Lists all customer & company accounts with aggregated order metrics for the supplier portal.
      *
      * @return list<array<string, mixed>>

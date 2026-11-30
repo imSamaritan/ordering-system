@@ -400,6 +400,31 @@ export interface CustomerAnalyticsPayload {
   top_products: AnalyticsTopProduct[];
 }
 
+export interface EmailNotificationLog {
+  id: number;
+  order_id: number | null;
+  order_number: string | null;
+  recipient_email: string;
+  email_type: string;
+  subject: string;
+  status: 'sent' | 'failed';
+  sent_at: string;
+}
+
+export interface NotificationPagination {
+  page: number;
+  per_page: number;
+  total: number;
+  total_pages: number;
+}
+
+export interface AccountProfilePayload {
+  user: User;
+  notifications: EmailNotificationLog[];
+  pagination: NotificationPagination;
+  timezone_label: string;
+}
+
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;

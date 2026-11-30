@@ -15,11 +15,12 @@ $tab = ($initialTab ?? 'companies') === 'inventory' ? 'inventory' : 'companies';
             </p>
         </div>
 
-        <div class="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-1 shadow-xs sm:self-start">
+        <div class="grid grid-cols-3 sm:inline-flex w-full sm:w-auto rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-1 shadow-xs sm:self-start gap-1">
             <button
                 type="button"
                 @click="switchTab('companies')"
-                class="px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
+                data-supplier-tab="companies"
+                class="px-2.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
                 :class="activeTab === 'companies' ? 'bg-emerald-800 dark:bg-emerald-600 text-white shadow-xs' : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'"
             >
                 Companies &amp; Orders
@@ -27,10 +28,20 @@ $tab = ($initialTab ?? 'companies') === 'inventory' ? 'inventory' : 'companies';
             <button
                 type="button"
                 @click="switchTab('inventory')"
-                class="px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
+                data-supplier-tab="inventory"
+                class="px-2.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
                 :class="activeTab === 'inventory' ? 'bg-emerald-800 dark:bg-emerald-600 text-white shadow-xs' : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'"
             >
                 Inventory &amp; Pricing
+            </button>
+            <button
+                type="button"
+                @click="switchTab('profile')"
+                data-supplier-tab="profile"
+                class="px-2.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
+                :class="activeTab === 'profile' ? 'bg-emerald-800 dark:bg-emerald-600 text-white shadow-xs' : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'"
+            >
+                Profile &amp; Settings
             </button>
         </div>
     </div>
@@ -564,6 +575,11 @@ $tab = ($initialTab ?? 'companies') === 'inventory' ? 'inventory' : 'companies';
                 </div>
             </template>
         </div>
+    </div>
+
+    <!-- ===================== TAB 3: PROFILE & SETTINGS ===================== -->
+    <div x-show="activeTab === 'profile'" x-cloak>
+        <?php require dirname(__DIR__) . '/partials/profile_settings.php'; ?>
     </div>
 
     <!-- ===================== MODAL 1: ORDER DETAIL & STATUS TRANSITION ===================== -->

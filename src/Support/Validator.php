@@ -113,4 +113,75 @@ final class Validator
 
         return $errors;
     }
+
+    /**
+     * Validates profile update payload respecting account role rules.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, string>
+     */
+    public static function validateProfileUpdate(array $input, string $role): array
+    {
+        $errors = [];
+
+        $contactName = trim((string) ($input['contact_name'] ?? ''));
+        if ($contactName === '' || mb_strlen($contactName) < 2) {
+            $errors['contact_name'] = 'Contact name must be at least 2 characters.';
+        } elseif (mb_strlen($contactName) > 191) {
+            $errors['contact_name'] = 'Contact name must not exceed 191 characters.';
+        }
+
+        $companyName = trim((string) ($input['company_name'] ?? ''));
+        if ($role === 'company' && $companyName === '') {
+            $errors['company_name'] = 'Company name is required for company accounts.';
+        } elseif (mb_strlen($companyName) > 191) {
+            $errors['company_name'] = 'Company name must not exceed 191 characters.';
+        }
+
+        $phone = trim((string) ($input['phone'] ?? ''));
+        if ($phone !== '' && mb_strlen($phone) > 50) {
+            $errors['phone'] = 'Phone number must not exceed 50 characters.';
+        }
+
+        $location = trim((string) ($input['location'] ?? ''));
+        if ($location !== '' && mb_strlen($location) > 255) {
+            $errors['location'] = 'Location must not exceed 255 characters.';
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Validates authenticated password change request.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, string>
+     */
+    public static function validatePasswordChange(array $input): array
+    {
+        $errors = [];
+
+        $currentPassword = (string) ($input['current_password'] ?? '');
+        if ($currentPassword === '') {
+            $errors['current_password'] = 'Current password is required.';
+        }
+
+        $newPassword = (string) ($input['new_password'] ?? '');
+        if (mb_strlen($newPassword) < 8) {
+            $errors['new_password'] = 'New password must be at least 8 characters long.';
+        } elseif (mb_strlen($newPassword) > 128) {
+            $errors['new_password'] = 'New password must not exceed 128 characters.';
+        } elseif ($currentPassword !== '' && $newPassword === $currentPassword) {
+            $errors['new_password'] = 'New password must be different from your current password.';
+        }
+
+        $confirmPassword = (string) ($input['confirm_password'] ?? '');
+        if ($confirmPassword === '') {
+            $errors['confirm_password'] = 'Please confirm your new password.';
+        } elseif ($confirmPassword !== $newPassword) {
+            $errors['confirm_password'] = 'New passwords do not match.';
+        }
+
+        return $errors;
+    }
 }

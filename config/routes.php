@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Controllers\AccountProfileController;
 use App\Controllers\AuthController;
 use App\Controllers\CatalogController;
 use App\Controllers\CustomerDashboardController;
@@ -92,6 +93,14 @@ return static function (App $app): void {
         $group->get('/auth/me', [AuthController::class, 'me'])
             ->add(JwtCookieAuthMiddleware::class);
 
+        // Authenticated Account Profile, Password & Notification History (all roles: customer, company, supplier)
+        $group->group('/profile', function (RouteCollectorProxy $profile): void {
+            $profile->get('', [AccountProfileController::class, 'show']);
+            $profile->patch('', [AccountProfileController::class, 'updateProfile']);
+            $profile->post('/change-password', [AccountProfileController::class, 'changePassword']);
+        })
+            ->add(JwtCookieAuthMiddleware::class);
+
         // Public Storefront Catalog API endpoints
         $group->get('/categories', [CatalogController::class, 'categories']);
         $group->get('/products', [CatalogController::class, 'products']);
@@ -127,6 +136,17 @@ return static function (App $app): void {
             ->add(new RoleMiddleware('customer', 'company'))
             ->add(JwtCookieAuthMiddleware::class);
         $group->get('/customer/reports/csv', [ReportController::class, 'customerStatementCsv'])
+            ->add(new RoleMiddleware('customer', 'company'))
+            ->add(JwtCookieAuthMiddleware::class);
+
+        // Customer / Company Profile & Password aliases (Phase 18 spec compatibility)
+        $group->get('/customer/profile', [AccountProfileController::class, 'show'])
+            ->add(new RoleMiddleware('customer', 'company'))
+            ->add(JwtCookieAuthMiddleware::class);
+        $group->patch('/customer/profile', [AccountProfileController::class, 'updateProfile'])
+            ->add(new RoleMiddleware('customer', 'company'))
+            ->add(JwtCookieAuthMiddleware::class);
+        $group->post('/customer/change-password', [AccountProfileController::class, 'changePassword'])
             ->add(new RoleMiddleware('customer', 'company'))
             ->add(JwtCookieAuthMiddleware::class);
 

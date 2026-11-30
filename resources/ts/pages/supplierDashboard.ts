@@ -102,7 +102,7 @@ function createEmptyProductForm(): ProductFormState {
 }
 
 export interface SupplierDashboardComponent {
-  activeTab: 'companies' | 'inventory';
+  activeTab: 'companies' | 'inventory' | 'profile';
 
   // Companies & Orders state
   companies: SupplierCompanyCard[];
@@ -148,7 +148,7 @@ export interface SupplierDashboardComponent {
   deletingProductId: number | null;
 
   init(): Promise<void>;
-  switchTab(tab: 'companies' | 'inventory'): Promise<void>;
+  switchTab(tab: 'companies' | 'inventory' | 'profile'): Promise<void>;
 
   // Companies methods
   loadCompanies(): Promise<void>;
@@ -181,7 +181,7 @@ export interface SupplierDashboardComponent {
 }
 
 export function supplierDashboardPage(
-  initialTab: 'companies' | 'inventory' = 'companies'
+  initialTab: 'companies' | 'inventory' | 'profile' = 'companies'
 ): SupplierDashboardComponent {
   return {
     activeTab: initialTab,
@@ -232,7 +232,7 @@ export function supplierDashboardPage(
       }
     },
 
-    async switchTab(tab: 'companies' | 'inventory'): Promise<void> {
+    async switchTab(tab: 'companies' | 'inventory' | 'profile'): Promise<void> {
       this.activeTab = tab;
       const base = getBasePath();
       const targetUrl = tab === 'inventory' ? `${base}/supplier/inventory` : `${base}/supplier`;
@@ -242,6 +242,8 @@ export function supplierDashboardPage(
 
       if (tab === 'inventory' && !this.inventoryLoaded) {
         await this.loadInventory();
+      } else if (tab === 'profile') {
+        window.dispatchEvent(new CustomEvent('profile-tab-activated'));
       }
     },
 
