@@ -1,4 +1,5 @@
 import { apiRequest, formatCurrency, getBasePath } from './api.js';
+import { broadcastSyncSignal } from './liveSync.js';
 import { getLocalTodayDateString } from './orderProgress.js';
 import type { CartItem, Order, OrderTemplate } from '../types/index.js';
 
@@ -340,6 +341,7 @@ export function cartDrawer(): CartDrawerComponent {
         cart.clear();
         cart.close();
         toast.push(`Order ${placedOrder.order_number} placed!`, 'success');
+        broadcastSyncSignal('orders');
 
         window.dispatchEvent(
           new CustomEvent<{ order: Order }>('order:placed', {

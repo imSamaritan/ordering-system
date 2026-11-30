@@ -111,6 +111,9 @@ return static function (App $app): void {
             ->add(JwtCookieAuthMiddleware::class);
 
         // Customer / Company Dashboard, Analytics & Statements (PDF / CSV)
+        $group->get('/customer/orders/sync', [CustomerDashboardController::class, 'sync'])
+            ->add(new RoleMiddleware('customer', 'company'))
+            ->add(JwtCookieAuthMiddleware::class);
         $group->get('/customer/orders', [CustomerDashboardController::class, 'orders'])
             ->add(new RoleMiddleware('customer', 'company'))
             ->add(JwtCookieAuthMiddleware::class);
@@ -163,6 +166,7 @@ return static function (App $app): void {
 
         // Supplier Portal & Inventory CRUD API endpoints
         $group->group('/supplier', function (RouteCollectorProxy $supplier): void {
+            $supplier->get('/sync', [SupplierDashboardController::class, 'sync']);
             $supplier->get('/orders', [SupplierDashboardController::class, 'orders']);
             $supplier->post('/orders/bulk-status', [SupplierDashboardController::class, 'bulkUpdateOrderStatus']);
             $supplier->get('/companies', [SupplierDashboardController::class, 'companies']);

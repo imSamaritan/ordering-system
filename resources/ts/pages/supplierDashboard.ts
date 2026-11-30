@@ -1,5 +1,15 @@
 import { apiRequest, formatCurrency, getBasePath } from '../shared/api.js';
 import {
+  broadcastSyncSignal,
+  createLiveSyncController,
+  DEFAULT_POLL_INTERVAL_MS,
+  fetchSyncEndpoint,
+  formatSyncStatusTime,
+  type LiveSyncController,
+  type LiveSyncStatus,
+  type SupplierSyncPayload,
+} from '../shared/liveSync.js';
+import {
   DATE_PRESET_OPTIONS,
   computeDatePresetRange,
   detectActiveDatePreset,
@@ -243,9 +253,16 @@ export interface SupplierDashboardComponent {
   orderModalOpen: boolean;
   orderModalLoading: boolean;
   orderModalError: string;
+  orderModalStale: boolean;
   activeOrder: Order | null;
   statusNote: string;
   updatingStatus: boolean;
+
+  // Live Sync state
+  syncStatus: LiveSyncStatus;
+  syncPaused: boolean;
+  lastSyncedLabel: string;
+  highlightedOrderIds: number[];
 
   // Inventory CRUD state
   products: Product[];
@@ -267,10 +284,15 @@ export interface SupplierDashboardComponent {
   deletingProductId: number | null;
 
   init(): Promise<void>;
+  destroy(): void;
   switchTab(tab: SupplierTab): Promise<void>;
+  toggleLiveSync(): void;
+  manualRefresh(): Promise<void>;
+  reloadActiveOrder(): Promise<void>;
+  isOrderHighlighted(orderId: number): boolean;
 
   // Unified Orders Queue methods
-  loadOrdersQueue(resetPage?: boolean): Promise<void>;
+  loadOrdersQueue(resetPage?: boolean, silent?: boolean): Promise<void>;
   selectQueueStatus(status: string): Promise<void>;
   selectDeliverySchedule(preset: DeliverySchedulePreset): Promise<void>;
   applyQueueDatePreset(preset: DatePresetId): Promise<void>;
@@ -291,10 +313,10 @@ export interface SupplierDashboardComponent {
   applyBulkStatus(targetStatus: 'received' | 'in_progress' | 'delivered'): Promise<void>;
 
   // Companies methods
-  loadCompanies(): Promise<void>;
+  loadCompanies(silent?: boolean): Promise<void>;
   openCompanyDetails(company: SupplierCompanyCard): Promise<void>;
   closeCompanyDetails(): void;
-  loadCompanyOrders(): Promise<void>;
+  loadCompanyOrders(silent?: boolean): Promise<void>;
 
   // Order detail & status methods
   openOrderModal(orderId: number): Promise<void>;
@@ -303,7 +325,7 @@ export interface SupplierDashboardComponent {
   transitionOrder(nextStatus: OrderStatus): Promise<void>;
 
   // Inventory CRUD methods
-  loadInventory(): Promise<void>;
+  loadInventory(silent?: boolean): Promise<void>;
   openCreateProductModal(): void;
   openEditProductModal(product: Product): void;
   closeProductModal(): void;
@@ -323,6 +345,13 @@ export interface SupplierDashboardComponent {
 export function supplierDashboardPage(
   initialTab: SupplierTab = 'orders'
 ): SupplierDashboardComponent {
+  let syncController: LiveSyncController | null = null;
+  let suppressSyncToastUntil = 0;
+
+  const suppressOwnSyncToast = (): void => {
+    suppressSyncToastUntil = Date.now() + 2500;
+  };
+
   return {
     activeTab: initialTab,
 
@@ -370,9 +399,15 @@ export function supplierDashboardPage(
     orderModalOpen: false,
     orderModalLoading: false,
     orderModalError: '',
+    orderModalStale: false,
     activeOrder: null,
     statusNote: '',
     updatingStatus: false,
+
+    syncStatus: 'idle',
+    syncPaused: false,
+    lastSyncedLabel: '',
+    highlightedOrderIds: [],
 
     products: [],
     categories: [],
@@ -399,6 +434,162 @@ export function supplierDashboardPage(
       } else {
         await this.loadOrdersQueue(false);
       }
+
+      const highlightOrder = (orderId: number): void => {
+        if (!this.highlightedOrderIds.includes(orderId)) {
+          this.highlightedOrderIds = [...this.highlightedOrderIds, orderId];
+        }
+        window.setTimeout(() => {
+          this.highlightedOrderIds = this.highlightedOrderIds.filter((id) => id !== orderId);
+        }, 4500);
+      };
+
+      syncController = createLiveSyncController<SupplierSyncPayload>({
+        intervalMs: DEFAULT_POLL_INTERVAL_MS,
+        fetchState: () => fetchSyncEndpoint<SupplierSyncPayload>('/supplier/sync'),
+        onStatusChange: (status, lastSyncedAt) => {
+          this.syncStatus = status;
+          this.syncPaused = syncController?.isPaused() ?? false;
+          if (lastSyncedAt) {
+            this.lastSyncedLabel = formatSyncStatusTime(lastSyncedAt);
+          }
+        },
+        onChange: async (next, prev) => {
+          const ordersChanged = next.orders_version !== prev.orders_version;
+          const inventoryChanged = next.inventory_version !== prev.inventory_version;
+          const shouldToast = Date.now() > suppressSyncToastUntil;
+          const toast = window.Alpine.store('toast');
+
+          const refreshes: Array<Promise<void>> = [];
+
+          if (ordersChanged) {
+            if (this.queueLoaded || this.activeTab === 'orders') {
+              refreshes.push(this.loadOrdersQueue(false, true));
+            }
+            if (this.companiesLoaded || this.activeTab === 'companies') {
+              refreshes.push(this.loadCompanies(true));
+            }
+            if (this.selectedCompany) {
+              refreshes.push(this.loadCompanyOrders(true));
+            }
+            if (this.orderModalOpen && this.activeOrder) {
+              if (this.statusNote.trim() !== '' || this.updatingStatus) {
+                this.orderModalStale = true;
+              } else {
+                refreshes.push(this.reloadActiveOrder());
+              }
+            }
+
+            if (next.latest_event) {
+              highlightOrder(next.latest_event.order_id);
+            }
+
+            if (shouldToast) {
+              const newCount = next.total_orders - prev.total_orders;
+              if (newCount > 0) {
+                if (newCount === 1 && next.latest_event && next.latest_event.old_status === null) {
+                  const buyer = next.latest_event.buyer_name
+                    ? ` from ${next.latest_event.buyer_name}`
+                    : '';
+                  toast.push(`New order ${next.latest_event.order_number}${buyer}`, 'info');
+                } else {
+                  toast.push(
+                    `${newCount} new ${newCount === 1 ? 'order' : 'orders'} arrived in your queue.`,
+                    'info'
+                  );
+                }
+              } else if (
+                next.latest_event &&
+                next.latest_event.history_id !== prev.latest_event?.history_id
+              ) {
+                toast.push(
+                  `Order ${next.latest_event.order_number} is now ${this.statusLabel(next.latest_event.new_status)}.`,
+                  'info'
+                );
+              } else {
+                toast.push('Order queue updated with new changes.', 'info');
+              }
+            }
+          }
+
+          if (inventoryChanged) {
+            if (
+              (this.inventoryLoaded || this.activeTab === 'inventory') &&
+              !this.productModalOpen &&
+              !this.savingProduct
+            ) {
+              refreshes.push(this.loadInventory(true));
+            }
+            if (!ordersChanged && shouldToast) {
+              toast.push('Inventory catalog updated.', 'info');
+            }
+          }
+
+          if (refreshes.length > 0) {
+            await Promise.all(refreshes);
+          }
+        },
+      });
+
+      syncController.start();
+    },
+
+    destroy(): void {
+      syncController?.stop();
+      syncController = null;
+    },
+
+    toggleLiveSync(): void {
+      if (!syncController) {
+        return;
+      }
+      if (syncController.isPaused()) {
+        syncController.resume();
+        this.syncPaused = false;
+      } else {
+        syncController.pause();
+        this.syncPaused = true;
+      }
+    },
+
+    async manualRefresh(): Promise<void> {
+      const refreshes: Array<Promise<void>> = [];
+      if (this.activeTab === 'orders') {
+        refreshes.push(this.loadOrdersQueue(false, true));
+      } else if (this.activeTab === 'companies') {
+        refreshes.push(this.loadCompanies(true));
+        if (this.selectedCompany) {
+          refreshes.push(this.loadCompanyOrders(true));
+        }
+      } else if (this.activeTab === 'inventory') {
+        refreshes.push(this.loadInventory(true));
+      }
+      if (this.orderModalOpen && this.activeOrder && !this.updatingStatus) {
+        refreshes.push(this.reloadActiveOrder());
+      }
+      if (syncController) {
+        refreshes.push(syncController.checkNow());
+      }
+      await Promise.all(refreshes);
+    },
+
+    async reloadActiveOrder(): Promise<void> {
+      if (!this.activeOrder) {
+        return;
+      }
+      try {
+        const res = await apiRequest<OrderDetailPayload>(`/supplier/orders/${this.activeOrder.id}`);
+        if (res.success && res.data?.order) {
+          this.activeOrder = res.data.order;
+          this.orderModalStale = false;
+        }
+      } catch {
+        // Keep current modal content if silent refresh fails transiently.
+      }
+    },
+
+    isOrderHighlighted(orderId: number): boolean {
+      return this.highlightedOrderIds.includes(orderId);
     },
 
     async switchTab(tab: SupplierTab): Promise<void> {
@@ -409,24 +600,26 @@ export function supplierDashboardPage(
         window.history.replaceState({}, '', targetUrl);
       }
 
-      if (tab === 'orders' && !this.queueLoaded) {
-        await this.loadOrdersQueue(false);
-      } else if (tab === 'companies' && !this.companiesLoaded) {
-        await this.loadCompanies();
-      } else if (tab === 'inventory' && !this.inventoryLoaded) {
-        await this.loadInventory();
+      if (tab === 'orders') {
+        await this.loadOrdersQueue(false, this.queueLoaded);
+      } else if (tab === 'companies') {
+        await this.loadCompanies(this.companiesLoaded);
+      } else if (tab === 'inventory') {
+        await this.loadInventory(this.inventoryLoaded);
       } else if (tab === 'profile') {
         window.dispatchEvent(new CustomEvent('profile-tab-activated'));
       }
     },
 
-    async loadOrdersQueue(resetPage = false): Promise<void> {
+    async loadOrdersQueue(resetPage = false, silent = false): Promise<void> {
       if (resetPage) {
         this.queuePage = 1;
       }
 
-      this.queueLoading = true;
-      this.queueError = '';
+      if (!silent) {
+        this.queueLoading = true;
+        this.queueError = '';
+      }
 
       const params = new URLSearchParams();
       if (this.queueStatusFilter !== 'all') {
@@ -463,12 +656,14 @@ export function supplierDashboardPage(
           `/supplier/orders?${params.toString()}`
         );
         if (!res.success || !res.data) {
-          this.queueError = res.message ?? 'Unable to load incoming orders queue.';
-          this.queueOrders = [];
-          this.queueSummary = { ...EMPTY_ORDERS_SUMMARY };
-          this.queueStatusCounts = { ...EMPTY_STATUS_COUNTS };
-          this.queuePagination = { ...EMPTY_PAGINATION };
-          this.selectedQueueOrderIds = [];
+          if (!silent) {
+            this.queueError = res.message ?? 'Unable to load incoming orders queue.';
+            this.queueOrders = [];
+            this.queueSummary = { ...EMPTY_ORDERS_SUMMARY };
+            this.queueStatusCounts = { ...EMPTY_STATUS_COUNTS };
+            this.queuePagination = { ...EMPTY_PAGINATION };
+            this.selectedQueueOrderIds = [];
+          }
           return;
         }
 
@@ -478,14 +673,19 @@ export function supplierDashboardPage(
         this.queuePagination = res.data.pagination;
         this.queuePage = res.data.pagination.page;
         this.queueLoaded = true;
+        this.queueError = '';
 
         // Retain only selections that remain visible on the current page
         const visibleIds = new Set(this.queueOrders.map((o) => o.id));
         this.selectedQueueOrderIds = this.selectedQueueOrderIds.filter((id) => visibleIds.has(id));
       } catch {
-        this.queueError = 'Network error while loading incoming orders.';
+        if (!silent) {
+          this.queueError = 'Network error while loading incoming orders.';
+        }
       } finally {
-        this.queueLoading = false;
+        if (!silent) {
+          this.queueLoading = false;
+        }
       }
     },
 
@@ -678,13 +878,18 @@ export function supplierDashboardPage(
         toast.push(res.data.message, updatedCount > 0 ? 'success' : 'info');
         this.selectedQueueOrderIds = [];
         this.bulkNote = '';
+        suppressOwnSyncToast();
+        broadcastSyncSignal('orders');
 
         const refreshes: Array<Promise<void>> = [this.loadOrdersQueue(false)];
         if (this.companiesLoaded) {
-          refreshes.push(this.loadCompanies());
+          refreshes.push(this.loadCompanies(true));
         }
         if (this.selectedCompany) {
-          refreshes.push(this.loadCompanyOrders());
+          refreshes.push(this.loadCompanyOrders(true));
+        }
+        if (syncController) {
+          refreshes.push(syncController.checkNow());
         }
         await Promise.all(refreshes);
       } catch {
@@ -694,9 +899,11 @@ export function supplierDashboardPage(
       }
     },
 
-    async loadCompanies(): Promise<void> {
-      this.companiesLoading = true;
-      this.companiesError = '';
+    async loadCompanies(silent = false): Promise<void> {
+      if (!silent) {
+        this.companiesLoading = true;
+        this.companiesError = '';
+      }
 
       const params = new URLSearchParams();
       if (this.companySearch.trim() !== '') {
@@ -708,14 +915,17 @@ export function supplierDashboardPage(
       try {
         const res = await apiRequest<SupplierCompaniesPayload>(path);
         if (!res.success || !res.data) {
-          this.companiesError = res.message ?? 'Unable to load customer and company accounts.';
-          this.companies = [];
-          this.companiesSummary = { ...EMPTY_COMPANIES_SUMMARY };
+          if (!silent) {
+            this.companiesError = res.message ?? 'Unable to load customer and company accounts.';
+            this.companies = [];
+            this.companiesSummary = { ...EMPTY_COMPANIES_SUMMARY };
+          }
           return;
         }
         this.companies = res.data.companies;
         this.companiesSummary = res.data.summary;
         this.companiesLoaded = true;
+        this.companiesError = '';
 
         // Refresh selectedCompany card stats if open
         if (this.selectedCompany) {
@@ -725,9 +935,13 @@ export function supplierDashboardPage(
           }
         }
       } catch {
-        this.companiesError = 'Network error while loading companies.';
+        if (!silent) {
+          this.companiesError = 'Network error while loading companies.';
+        }
       } finally {
-        this.companiesLoading = false;
+        if (!silent) {
+          this.companiesLoading = false;
+        }
       }
     },
 
@@ -745,13 +959,15 @@ export function supplierDashboardPage(
       this.companyOrdersError = '';
     },
 
-    async loadCompanyOrders(): Promise<void> {
+    async loadCompanyOrders(silent = false): Promise<void> {
       if (!this.selectedCompany) {
         return;
       }
 
-      this.companyOrdersLoading = true;
-      this.companyOrdersError = '';
+      if (!silent) {
+        this.companyOrdersLoading = true;
+        this.companyOrdersError = '';
+      }
 
       const params = new URLSearchParams();
       if (this.companyOrderStatusFilter !== 'all') {
@@ -770,16 +986,23 @@ export function supplierDashboardPage(
       try {
         const res = await apiRequest<CompanyOrdersPayload>(path);
         if (!res.success || !res.data) {
-          this.companyOrdersError = res.message ?? 'Unable to load orders for this account.';
-          this.companyOrders = [];
+          if (!silent) {
+            this.companyOrdersError = res.message ?? 'Unable to load orders for this account.';
+            this.companyOrders = [];
+          }
           return;
         }
         this.selectedCompany = res.data.company;
         this.companyOrders = res.data.orders;
+        this.companyOrdersError = '';
       } catch {
-        this.companyOrdersError = 'Network error while loading company orders.';
+        if (!silent) {
+          this.companyOrdersError = 'Network error while loading company orders.';
+        }
       } finally {
-        this.companyOrdersLoading = false;
+        if (!silent) {
+          this.companyOrdersLoading = false;
+        }
       }
     },
 
@@ -787,6 +1010,7 @@ export function supplierDashboardPage(
       this.orderModalOpen = true;
       this.orderModalLoading = true;
       this.orderModalError = '';
+      this.orderModalStale = false;
       this.activeOrder = null;
       this.statusNote = '';
 
@@ -806,6 +1030,7 @@ export function supplierDashboardPage(
 
     closeOrderModal(): void {
       this.orderModalOpen = false;
+      this.orderModalStale = false;
       this.activeOrder = null;
       this.orderModalError = '';
       this.statusNote = '';
@@ -850,21 +1075,27 @@ export function supplierDashboardPage(
         }
 
         this.activeOrder = res.data.order;
+        this.orderModalStale = false;
         this.statusNote = '';
         toast.push(res.data.message, 'success');
+        suppressOwnSyncToast();
+        broadcastSyncSignal('orders');
 
         const refreshes: Array<Promise<void>> = [];
         if (this.queueLoaded) {
-          refreshes.push(this.loadOrdersQueue(false));
+          refreshes.push(this.loadOrdersQueue(false, true));
         }
         if (this.selectedCompany) {
-          refreshes.push(this.loadCompanyOrders());
+          refreshes.push(this.loadCompanyOrders(true));
         }
         if (this.companiesLoaded) {
-          refreshes.push(this.loadCompanies());
+          refreshes.push(this.loadCompanies(true));
         }
         if (this.inventoryLoaded && nextStatus === 'declined') {
-          refreshes.push(this.loadInventory());
+          refreshes.push(this.loadInventory(true));
+        }
+        if (syncController) {
+          refreshes.push(syncController.checkNow());
         }
         await Promise.all(refreshes);
       } catch {
@@ -874,9 +1105,11 @@ export function supplierDashboardPage(
       }
     },
 
-    async loadInventory(): Promise<void> {
-      this.inventoryLoading = true;
-      this.inventoryError = '';
+    async loadInventory(silent = false): Promise<void> {
+      if (!silent) {
+        this.inventoryLoading = true;
+        this.inventoryError = '';
+      }
 
       const params = new URLSearchParams();
       if (this.productCategoryFilter !== 'all') {
@@ -894,7 +1127,9 @@ export function supplierDashboardPage(
       try {
         const res = await apiRequest<SupplierProductsPayload>(path);
         if (!res.success || !res.data) {
-          this.inventoryError = res.message ?? 'Unable to load product inventory.';
+          if (!silent) {
+            this.inventoryError = res.message ?? 'Unable to load product inventory.';
+          }
           return;
         }
 
@@ -903,10 +1138,15 @@ export function supplierDashboardPage(
         this.units = res.data.units;
         this.inventorySummary = res.data.summary;
         this.inventoryLoaded = true;
+        this.inventoryError = '';
       } catch {
-        this.inventoryError = 'Network error while loading inventory.';
+        if (!silent) {
+          this.inventoryError = 'Network error while loading inventory.';
+        }
       } finally {
-        this.inventoryLoading = false;
+        if (!silent) {
+          this.inventoryLoading = false;
+        }
       }
     },
 
@@ -986,7 +1226,10 @@ export function supplierDashboardPage(
 
         toast.push(res.data?.message ?? 'Product saved.', 'success');
         this.productModalOpen = false;
-        await this.loadInventory();
+        suppressOwnSyncToast();
+        broadcastSyncSignal('inventory');
+        await this.loadInventory(true);
+        void syncController?.checkNow();
       } catch {
         toast.push('Network error while saving product.', 'error');
       } finally {
@@ -1011,7 +1254,10 @@ export function supplierDashboardPage(
           `${res.data.product.description} is now ${res.data.product.is_active ? 'active' : 'inactive'}.`,
           'success'
         );
-        await this.loadInventory();
+        suppressOwnSyncToast();
+        broadcastSyncSignal('inventory');
+        await this.loadInventory(true);
+        void syncController?.checkNow();
       } catch {
         toast.push('Network error while updating product visibility.', 'error');
       }
@@ -1039,7 +1285,10 @@ export function supplierDashboardPage(
         }
 
         toast.push(res.data.message, res.data.action === 'deleted' ? 'success' : 'info');
-        await this.loadInventory();
+        suppressOwnSyncToast();
+        broadcastSyncSignal('inventory');
+        await this.loadInventory(true);
+        void syncController?.checkNow();
       } catch {
         toast.push('Network error while deleting product.', 'error');
       } finally {

@@ -65,6 +65,14 @@ final class SupplierDashboardController
         ]);
     }
 
+    public function sync(Request $request, Response $response): Response
+    {
+        $state = $this->orderRepository->getSupplierSyncState();
+
+        return ResponseHelper::json($response, $state)
+            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
     public function orders(Request $request, Response $response): Response
     {
         $query = $request->getQueryParams();

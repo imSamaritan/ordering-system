@@ -10,7 +10,37 @@ $tab = in_array($initialTab ?? 'orders', $allowedTabs, true) ? (string) ($initia
     <!-- Page Header & Tab Switcher -->
     <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
-            <h1 class="text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 tracking-tight">Supplier Operations Portal</h1>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <h1 class="text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 tracking-tight">Supplier Operations Portal</h1>
+                <div
+                    data-live-sync-badge="supplier"
+                    class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1 text-[11px] font-semibold text-stone-700 dark:text-stone-300 shadow-2xs"
+                >
+                    <span
+                        class="w-2 h-2 rounded-full shrink-0"
+                        :class="{
+                            'bg-emerald-500 animate-pulse': syncStatus === 'live' || syncStatus === 'syncing',
+                            'bg-amber-400': syncStatus === 'paused' || syncStatus === 'idle',
+                            'bg-red-500': syncStatus === 'error' || syncStatus === 'stopped'
+                        }"
+                    ></span>
+                    <span x-text="syncPaused ? 'Auto-sync paused' : (syncStatus === 'error' ? 'Reconnecting...' : 'Live')"></span>
+                    <span x-show="lastSyncedLabel !== ''" class="text-stone-400 dark:text-stone-500 font-normal" x-text="'· ' + lastSyncedLabel"></span>
+                    <button
+                        type="button"
+                        @click="toggleLiveSync()"
+                        class="ml-1 text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                        x-text="syncPaused ? 'Resume' : 'Pause'"
+                    ></button>
+                    <button
+                        type="button"
+                        @click="manualRefresh()"
+                        class="ml-0.5 text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 cursor-pointer"
+                        title="Refresh now"
+                        aria-label="Refresh dashboard now"
+                    >&#x21bb;</button>
+                </div>
+            </div>
             <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
                 Fulfill incoming orders, track scheduled deliveries, manage buyer accounts, and maintain your fresh produce catalog.
             </p>
@@ -295,7 +325,7 @@ $tab = in_array($initialTab ?? 'orders', $allowedTabs, true) ? (string) ($initia
                     </div>
 
                     <template x-for="order in queueOrders" :key="order.id">
-                        <div class="p-4 space-y-2.5" :class="isQueueOrderSelected(order.id) ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''">
+                        <div class="p-4 space-y-2.5 transition-colors duration-500" :class="isOrderHighlighted(order.id) ? 'bg-amber-50/80 dark:bg-amber-950/35' : (isQueueOrderSelected(order.id) ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : '')">
                             <div class="flex items-start justify-between gap-2">
                                 <div class="flex items-start gap-2.5 min-w-0">
                                     <input
@@ -388,8 +418,8 @@ $tab = in_array($initialTab ?? 'orders', $allowedTabs, true) ? (string) ($initia
                         <tbody class="divide-y divide-stone-100 dark:divide-stone-800">
                             <template x-for="order in queueOrders" :key="order.id">
                                 <tr
-                                    class="hover:bg-stone-50/80 dark:hover:bg-stone-800/60"
-                                    :class="isQueueOrderSelected(order.id) ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : ''"
+                                    class="hover:bg-stone-50/80 dark:hover:bg-stone-800/60 transition-colors duration-500"
+                                    :class="isOrderHighlighted(order.id) ? 'bg-amber-50/80 dark:bg-amber-950/35' : (isQueueOrderSelected(order.id) ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : '')"
                                 >
                                     <td class="px-4 py-3">
                                         <input
@@ -1043,6 +1073,19 @@ $tab = in_array($initialTab ?? 'orders', $allowedTabs, true) ? (string) ($initia
 
                 <template x-if="!orderModalLoading && activeOrder">
                     <div class="space-y-5">
+                        <template x-if="orderModalStale">
+                            <div class="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-3">
+                                <span>This order was updated while you were editing.</span>
+                                <button
+                                    type="button"
+                                    @click="reloadActiveOrder()"
+                                    class="rounded-md bg-amber-700 hover:bg-amber-600 text-white px-2.5 py-1 text-xs font-semibold cursor-pointer shrink-0"
+                                >
+                                    Reload Order
+                                </button>
+                            </div>
+                        </template>
+
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <span
                                 class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border"

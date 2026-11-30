@@ -666,10 +666,16 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
         </div>
     </div>
 
-    <!-- Global Toast Stack -->
-    <div x-data class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-50 flex flex-col gap-2 sm:max-w-sm sm:w-full pointer-events-none">
+    <!-- Global Toast Stack (Bottom-Right) -->
+    <div x-data aria-live="polite" aria-atomic="true" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-50 flex flex-col gap-2 sm:max-w-sm sm:w-full pointer-events-none">
         <template x-for="toast in $store.toast.messages" :key="toast.id">
             <div
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 translate-y-2"
+                x-transition:enter-end="opacity-100 translate-y-0"
+                x-transition:leave="transition ease-in duration-150"
+                x-transition:leave-start="opacity-100 translate-y-0"
+                x-transition:leave-end="opacity-0 translate-y-2"
                 class="pointer-events-auto rounded-lg shadow-lg px-4 py-3 text-sm font-medium flex items-center justify-between gap-3 border"
                 :class="{
                     'bg-emerald-50 text-emerald-900 border-emerald-200 dark:bg-emerald-950/95 dark:text-emerald-100 dark:border-emerald-800': toast.type === 'success',

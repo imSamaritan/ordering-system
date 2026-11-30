@@ -51,6 +51,20 @@ final class CustomerDashboardController
         ]);
     }
 
+    public function sync(Request $request, Response $response): Response
+    {
+        /** @var array<string, mixed>|null $authUser */
+        $authUser = $request->getAttribute('auth_user');
+        if ($authUser === null) {
+            return ResponseHelper::error($response, 'Authentication required.', 401);
+        }
+
+        $state = $this->orderRepository->getCustomerSyncState((int) $authUser['id']);
+
+        return ResponseHelper::json($response, $state)
+            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
     public function orders(Request $request, Response $response): Response
     {
         /** @var array<string, mixed>|null $authUser */

@@ -943,6 +943,212 @@ final class OrderRepository
     }
 
     /**
+     * Lightweight change-detection fingerprint for the Supplier Portal (Orders Queue,
+     * Companies & Orders, and Inventory tabs).
+     *
+     * @return array{
+     *   version: string,
+     *   orders_version: string,
+     *   inventory_version: string,
+     *   total_orders: int,
+     *   pending_count: int,
+     *   open_count: int,
+     *   latest_event: ?array{
+     *     history_id: int,
+     *     order_id: int,
+     *     order_number: string,
+     *     old_status: ?string,
+     *     new_status: string,
+     *     buyer_name: string,
+     *     changed_at: ?string
+     *   }
+     * }
+     */
+    public function getSupplierSyncState(): array
+    {
+        $orderAgg = $this->db->query(
+            "SELECT
+                COUNT(*) AS total_count,
+                COALESCE(MAX(id), 0) AS max_order_id,
+                COALESCE(MAX(updated_at), '') AS max_updated_at,
+                COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_count,
+                COALESCE(SUM(CASE WHEN status IN ('pending', 'received', 'in_progress') THEN 1 ELSE 0 END), 0) AS open_count,
+                COALESCE(SUM(COALESCE(CHAR_LENGTH(notes), 0) + COALESCE(CHAR_LENGTH(po_number), 0) + COALESCE(CHAR_LENGTH(CAST(requested_delivery_date AS CHAR)), 0)), 0) AS detail_checksum
+             FROM orders"
+        )->fetch();
+
+        $totalOrders = $orderAgg ? (int) $orderAgg['total_count'] : 0;
+        $maxOrderId = $orderAgg ? (int) $orderAgg['max_order_id'] : 0;
+        $maxUpdatedAt = $orderAgg ? ($this->formatDateTime($orderAgg['max_updated_at']) ?? '') : '';
+        $pendingCount = $orderAgg ? (int) $orderAgg['pending_count'] : 0;
+        $openCount = $orderAgg ? (int) $orderAgg['open_count'] : 0;
+        $detailChecksum = $orderAgg ? (int) $orderAgg['detail_checksum'] : 0;
+
+        $latestHistoryRow = $this->db->query(
+            "SELECT
+                h.id AS history_id,
+                h.order_id,
+                o.order_number,
+                h.old_status,
+                h.new_status,
+                h.changed_at,
+                COALESCE(NULLIF(TRIM(u.company_name), ''), u.contact_name) AS buyer_name
+             FROM order_status_history h
+             INNER JOIN orders o ON o.id = h.order_id
+             INNER JOIN users u ON u.id = o.user_id
+             ORDER BY h.id DESC
+             LIMIT 1"
+        )->fetch();
+
+        $maxHistoryId = 0;
+        $latestEvent = null;
+        if ($latestHistoryRow) {
+            $maxHistoryId = (int) $latestHistoryRow['history_id'];
+            $latestEvent = [
+                'history_id' => $maxHistoryId,
+                'order_id' => (int) $latestHistoryRow['order_id'],
+                'order_number' => (string) $latestHistoryRow['order_number'],
+                'old_status' => $latestHistoryRow['old_status'] !== null ? (string) $latestHistoryRow['old_status'] : null,
+                'new_status' => (string) $latestHistoryRow['new_status'],
+                'buyer_name' => (string) $latestHistoryRow['buyer_name'],
+                'changed_at' => $this->formatDateTime($latestHistoryRow['changed_at'] ?? null),
+            ];
+        }
+
+        $productAgg = $this->db->query(
+            "SELECT
+                COUNT(*) AS total_products,
+                COALESCE(MAX(id), 0) AS max_product_id,
+                COALESCE(MAX(updated_at), '') AS max_updated_at,
+                COALESCE(SUM(ROUND(stock_quantity * 100)), 0) AS stock_sum_hundredths,
+                COALESCE(SUM(ROUND(unit_price * 100)), 0) AS price_sum_cents,
+                COALESCE(SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END), 0) AS active_products
+             FROM products"
+        )->fetch();
+
+        $totalProducts = $productAgg ? (int) $productAgg['total_products'] : 0;
+        $maxProductId = $productAgg ? (int) $productAgg['max_product_id'] : 0;
+        $maxProductUpdatedAt = $productAgg ? ($this->formatDateTime($productAgg['max_updated_at']) ?? '') : '';
+        $stockSum = $productAgg ? (int) $productAgg['stock_sum_hundredths'] : 0;
+        $priceSum = $productAgg ? (int) $productAgg['price_sum_cents'] : 0;
+        $activeProducts = $productAgg ? (int) $productAgg['active_products'] : 0;
+
+        $ordersVersion = sprintf(
+            '%d:%d:%s:%d:%d',
+            $totalOrders,
+            $maxOrderId,
+            $maxUpdatedAt,
+            $maxHistoryId,
+            $detailChecksum
+        );
+        $inventoryVersion = sprintf(
+            '%d:%d:%s:%d:%d:%d',
+            $totalProducts,
+            $maxProductId,
+            $maxProductUpdatedAt,
+            $stockSum,
+            $priceSum,
+            $activeProducts
+        );
+
+        return [
+            'version' => $ordersVersion . '|' . $inventoryVersion,
+            'orders_version' => $ordersVersion,
+            'inventory_version' => $inventoryVersion,
+            'total_orders' => $totalOrders,
+            'pending_count' => $pendingCount,
+            'open_count' => $openCount,
+            'latest_event' => $latestEvent,
+        ];
+    }
+
+    /**
+     * Lightweight change-detection fingerprint scoped to a single customer/company account.
+     *
+     * @return array{
+     *   version: string,
+     *   orders_version: string,
+     *   total_orders: int,
+     *   active_count: int,
+     *   latest_event: ?array{
+     *     history_id: int,
+     *     order_id: int,
+     *     order_number: string,
+     *     old_status: ?string,
+     *     new_status: string,
+     *     changed_at: ?string
+     *   }
+     * }
+     */
+    public function getCustomerSyncState(int $userId): array
+    {
+        $orderAgg = $this->db->query(
+            "SELECT
+                COUNT(*) AS total_count,
+                COALESCE(MAX(id), 0) AS max_order_id,
+                COALESCE(MAX(updated_at), '') AS max_updated_at,
+                COALESCE(SUM(CASE WHEN status IN ('pending', 'received', 'in_progress') THEN 1 ELSE 0 END), 0) AS active_count,
+                COALESCE(SUM(COALESCE(CHAR_LENGTH(notes), 0) + COALESCE(CHAR_LENGTH(po_number), 0) + COALESCE(CHAR_LENGTH(CAST(requested_delivery_date AS CHAR)), 0)), 0) AS detail_checksum
+             FROM orders
+             WHERE user_id = %i",
+            $userId
+        )->fetch();
+
+        $totalOrders = $orderAgg ? (int) $orderAgg['total_count'] : 0;
+        $maxOrderId = $orderAgg ? (int) $orderAgg['max_order_id'] : 0;
+        $maxUpdatedAt = $orderAgg ? ($this->formatDateTime($orderAgg['max_updated_at']) ?? '') : '';
+        $activeCount = $orderAgg ? (int) $orderAgg['active_count'] : 0;
+        $detailChecksum = $orderAgg ? (int) $orderAgg['detail_checksum'] : 0;
+
+        $latestHistoryRow = $this->db->query(
+            "SELECT
+                h.id AS history_id,
+                h.order_id,
+                o.order_number,
+                h.old_status,
+                h.new_status,
+                h.changed_at
+             FROM order_status_history h
+             INNER JOIN orders o ON o.id = h.order_id
+             WHERE o.user_id = %i
+             ORDER BY h.id DESC
+             LIMIT 1",
+            $userId
+        )->fetch();
+
+        $maxHistoryId = 0;
+        $latestEvent = null;
+        if ($latestHistoryRow) {
+            $maxHistoryId = (int) $latestHistoryRow['history_id'];
+            $latestEvent = [
+                'history_id' => $maxHistoryId,
+                'order_id' => (int) $latestHistoryRow['order_id'],
+                'order_number' => (string) $latestHistoryRow['order_number'],
+                'old_status' => $latestHistoryRow['old_status'] !== null ? (string) $latestHistoryRow['old_status'] : null,
+                'new_status' => (string) $latestHistoryRow['new_status'],
+                'changed_at' => $this->formatDateTime($latestHistoryRow['changed_at'] ?? null),
+            ];
+        }
+
+        $ordersVersion = sprintf(
+            '%d:%d:%s:%d:%d',
+            $totalOrders,
+            $maxOrderId,
+            $maxUpdatedAt,
+            $maxHistoryId,
+            $detailChecksum
+        );
+
+        return [
+            'version' => $ordersVersion,
+            'orders_version' => $ordersVersion,
+            'total_orders' => $totalOrders,
+            'active_count' => $activeCount,
+            'latest_event' => $latestEvent,
+        ];
+    }
+
+    /**
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */

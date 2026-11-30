@@ -1,5 +1,15 @@
 import { apiRequest, formatCurrency, getBasePath } from '../shared/api.js';
 import {
+  broadcastSyncSignal,
+  createLiveSyncController,
+  DEFAULT_POLL_INTERVAL_MS,
+  fetchSyncEndpoint,
+  formatSyncStatusTime,
+  type CustomerSyncPayload,
+  type LiveSyncController,
+  type LiveSyncStatus,
+} from '../shared/liveSync.js';
+import {
   computeBarWidthPercent,
   computeDatePresetRange,
   DATE_PRESET_OPTIONS,
@@ -111,7 +121,12 @@ export interface CustomerDashboardComponent {
   detailModalOpen: boolean;
   detailLoading: boolean;
   detailError: string;
+  detailModalStale: boolean;
   activeOrder: Order | null;
+  syncStatus: LiveSyncStatus;
+  syncPaused: boolean;
+  lastSyncedLabel: string;
+  highlightedOrderIds: number[];
   reorderingOrderId: number | null;
   reorderChoiceModalOpen: boolean;
   pendingReorderPreview: ReorderPreviewPayload | null;
@@ -143,8 +158,13 @@ export interface CustomerDashboardComponent {
   deletingTemplate: OrderTemplate | null;
   deletingTemplateBusy: boolean;
   init(): Promise<void>;
+  destroy(): void;
   setTab(tab: 'orders' | 'templates' | 'insights' | 'profile'): void;
-  loadOrders(): Promise<void>;
+  toggleLiveSync(): void;
+  manualRefresh(): Promise<void>;
+  reloadActiveOrder(): Promise<void>;
+  isOrderHighlighted(orderId: number): boolean;
+  loadOrders(silent?: boolean): Promise<void>;
   loadTemplates(): Promise<void>;
   loadAnalytics(timeframe?: AnalyticsTimeframe): Promise<void>;
   setAnalyticsTimeframe(timeframe: AnalyticsTimeframe): Promise<void>;
@@ -212,6 +232,13 @@ export interface CustomerDashboardComponent {
 }
 
 export function customerDashboardPage(): CustomerDashboardComponent {
+  let syncController: LiveSyncController | null = null;
+  let suppressSyncToastUntil = 0;
+
+  const suppressOwnSyncToast = (): void => {
+    suppressSyncToastUntil = Date.now() + 2500;
+  };
+
   return {
     activeTab: 'orders',
     orders: [],
@@ -238,7 +265,12 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     detailModalOpen: false,
     detailLoading: false,
     detailError: '',
+    detailModalStale: false,
     activeOrder: null,
+    syncStatus: 'idle',
+    syncPaused: false,
+    lastSyncedLabel: '',
+    highlightedOrderIds: [],
     reorderingOrderId: null,
     reorderChoiceModalOpen: false,
     pendingReorderPreview: null,
@@ -272,20 +304,147 @@ export function customerDashboardPage(): CustomerDashboardComponent {
 
     async init(): Promise<void> {
       window.addEventListener('order:placed', () => {
-        void this.loadOrders();
+        suppressOwnSyncToast();
+        void this.loadOrders(true);
         if (this.analytics !== null || this.activeTab === 'insights') {
           void this.loadAnalytics();
         }
+        void syncController?.checkNow();
       });
       window.addEventListener('template:saved', () => {
         void this.loadTemplates();
       });
       await Promise.all([this.loadOrders(), this.loadTemplates()]);
+
+      const highlightOrder = (orderId: number): void => {
+        if (!this.highlightedOrderIds.includes(orderId)) {
+          this.highlightedOrderIds = [...this.highlightedOrderIds, orderId];
+        }
+        window.setTimeout(() => {
+          this.highlightedOrderIds = this.highlightedOrderIds.filter((id) => id !== orderId);
+        }, 4500);
+      };
+
+      syncController = createLiveSyncController<CustomerSyncPayload>({
+        intervalMs: DEFAULT_POLL_INTERVAL_MS,
+        fetchState: () => fetchSyncEndpoint<CustomerSyncPayload>('/customer/orders/sync'),
+        onStatusChange: (status, lastSyncedAt) => {
+          this.syncStatus = status;
+          this.syncPaused = syncController?.isPaused() ?? false;
+          if (lastSyncedAt) {
+            this.lastSyncedLabel = formatSyncStatusTime(lastSyncedAt);
+          }
+        },
+        onChange: async (next, prev) => {
+          const shouldToast = Date.now() > suppressSyncToastUntil;
+          const toast = window.Alpine.store('toast');
+
+          const refreshes: Array<Promise<void>> = [this.loadOrders(true)];
+          if (this.analytics !== null || this.activeTab === 'insights') {
+            refreshes.push(this.loadAnalytics());
+          }
+          if (this.detailModalOpen && this.activeOrder) {
+            if (
+              this.editingNotes ||
+              this.savingNotes ||
+              this.cancelModalOpen ||
+              this.cancellingOrder
+            ) {
+              this.detailModalStale = true;
+            } else {
+              refreshes.push(this.reloadActiveOrder());
+            }
+          }
+
+          if (next.latest_event) {
+            highlightOrder(next.latest_event.order_id);
+          }
+
+          if (shouldToast) {
+            if (
+              next.latest_event &&
+              next.latest_event.history_id !== prev.latest_event?.history_id
+            ) {
+              if (next.latest_event.old_status === null) {
+                toast.push(`Order ${next.latest_event.order_number} placed.`, 'info');
+              } else {
+                toast.push(
+                  `Order ${next.latest_event.order_number} is now ${this.statusLabel(next.latest_event.new_status)}.`,
+                  'info'
+                );
+              }
+            } else {
+              toast.push('Your order list was updated.', 'info');
+            }
+          }
+
+          await Promise.all(refreshes);
+        },
+      });
+
+      syncController.start();
+    },
+
+    destroy(): void {
+      syncController?.stop();
+      syncController = null;
+    },
+
+    toggleLiveSync(): void {
+      if (!syncController) {
+        return;
+      }
+      if (syncController.isPaused()) {
+        syncController.resume();
+        this.syncPaused = false;
+      } else {
+        syncController.pause();
+        this.syncPaused = true;
+      }
+    },
+
+    async manualRefresh(): Promise<void> {
+      const refreshes: Array<Promise<void>> = [this.loadOrders(true)];
+      if (this.activeTab === 'insights' || this.analytics !== null) {
+        refreshes.push(this.loadAnalytics());
+      } else if (this.activeTab === 'templates') {
+        refreshes.push(this.loadTemplates());
+      }
+      if (this.detailModalOpen && this.activeOrder && !this.editingNotes && !this.savingNotes) {
+        refreshes.push(this.reloadActiveOrder());
+      }
+      if (syncController) {
+        refreshes.push(syncController.checkNow());
+      }
+      await Promise.all(refreshes);
+    },
+
+    async reloadActiveOrder(): Promise<void> {
+      if (!this.activeOrder) {
+        return;
+      }
+      try {
+        const res = await apiRequest<CustomerOrderDetailPayload>(
+          `/customer/orders/${this.activeOrder.id}`
+        );
+        if (res.success && res.data?.order) {
+          this.activeOrder = res.data.order;
+          this.detailModalStale = false;
+        }
+      } catch {
+        // Keep current modal content on transient network failure.
+      }
+    },
+
+    isOrderHighlighted(orderId: number): boolean {
+      return this.highlightedOrderIds.includes(orderId);
     },
 
     setTab(tab: 'orders' | 'templates' | 'insights' | 'profile'): void {
       this.activeTab = tab;
-      if (tab === 'templates') {
+      if (tab === 'orders') {
+        void this.loadOrders(true);
+      } else if (tab === 'templates') {
         void this.loadTemplates();
       } else if (tab === 'insights' && this.analytics === null && !this.analyticsLoading) {
         void this.loadAnalytics();
@@ -344,9 +503,11 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       }
     },
 
-    async loadOrders(): Promise<void> {
-      this.loading = true;
-      this.loadError = '';
+    async loadOrders(silent = false): Promise<void> {
+      if (!silent) {
+        this.loading = true;
+        this.loadError = '';
+      }
 
       const params = new URLSearchParams();
       if (this.dateFrom.trim() !== '') {
@@ -378,16 +539,22 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       try {
         const res = await apiRequest<CustomerOrdersPayload>(path);
         if (!res.success || !res.data) {
-          this.loadError = res.message ?? 'Unable to load your orders.';
-          this.orders = [];
-          this.summary = { ...EMPTY_SUMMARY };
-          this.pagination = { ...EMPTY_PAGINATION, per_page: this.perPage };
-          this.selectedOrderIds = [];
+          if (!silent) {
+            this.loadError = res.message ?? 'Unable to load your orders.';
+            this.orders = [];
+            this.summary = { ...EMPTY_SUMMARY };
+            this.pagination = { ...EMPTY_PAGINATION, per_page: this.perPage };
+            this.selectedOrderIds = [];
+          }
           return;
         }
 
+        const prevOrderIds = new Set(this.orders.map((o) => o.id));
+        const prevSelected = new Set(this.selectedOrderIds);
+
         this.orders = res.data.orders;
         this.summary = res.data.summary;
+        this.loadError = '';
         this.pagination = res.data.pagination ?? {
           page: 1,
           per_page: this.orders.length,
@@ -396,25 +563,46 @@ export function customerDashboardPage(): CustomerDashboardComponent {
           paginated: false,
         };
         this.currentPage = this.pagination.page;
-        // Default to selecting active/completed invoices on the current page; exclude declined and
-        // cancelled unless the user explicitly filtered for them (or manually selects checkboxes).
+
         const includeExcludedByDefault =
           this.statusFilter === 'declined' ||
           this.statusFilter === 'cancelled' ||
           this.statusFilter === 'complete_and_declined';
-        this.selectedOrderIds = includeExcludedByDefault
-          ? this.orders.map((o) => o.id)
-          : this.orders
-              .filter((o) => o.status !== 'declined' && o.status !== 'cancelled')
-              .map((o) => o.id);
+
+        if (silent) {
+          // Preserve the user's current checkbox selection on silent refreshes,
+          // and auto-select brand-new eligible orders that just appeared on this page.
+          this.selectedOrderIds = this.orders
+            .filter((o) => {
+              if (prevOrderIds.has(o.id)) {
+                return prevSelected.has(o.id);
+              }
+              return (
+                includeExcludedByDefault || (o.status !== 'declined' && o.status !== 'cancelled')
+              );
+            })
+            .map((o) => o.id);
+        } else {
+          // Default to selecting active/completed invoices on the current page; exclude declined and
+          // cancelled unless the user explicitly filtered for them (or manually selects checkboxes).
+          this.selectedOrderIds = includeExcludedByDefault
+            ? this.orders.map((o) => o.id)
+            : this.orders
+                .filter((o) => o.status !== 'declined' && o.status !== 'cancelled')
+                .map((o) => o.id);
+        }
       } catch {
-        this.loadError = 'Network error while loading your order history.';
-        this.orders = [];
-        this.summary = { ...EMPTY_SUMMARY };
-        this.pagination = { ...EMPTY_PAGINATION, per_page: this.perPage };
-        this.selectedOrderIds = [];
+        if (!silent) {
+          this.loadError = 'Network error while loading your order history.';
+          this.orders = [];
+          this.summary = { ...EMPTY_SUMMARY };
+          this.pagination = { ...EMPTY_PAGINATION, per_page: this.perPage };
+          this.selectedOrderIds = [];
+        }
       } finally {
-        this.loading = false;
+        if (!silent) {
+          this.loading = false;
+        }
       }
     },
 
@@ -661,6 +849,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.detailModalOpen = true;
       this.detailLoading = true;
       this.detailError = '';
+      this.detailModalStale = false;
       this.activeOrder = null;
       this.editingNotes = false;
       this.notesDraft = '';
@@ -685,6 +874,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
 
     closeOrderDetail(): void {
       this.detailModalOpen = false;
+      this.detailModalStale = false;
       this.activeOrder = null;
       this.detailError = '';
       this.editingNotes = false;
@@ -1061,11 +1251,15 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         }
 
         this.activeOrder = res.data.order;
+        this.detailModalStale = false;
         this.editingNotes = false;
         this.notesDraft = '';
         this.poNumberDraft = '';
         this.requestedDeliveryDateDraft = '';
         toast.push(res.data.message || 'Order details updated.', 'success');
+        suppressOwnSyncToast();
+        broadcastSyncSignal('orders');
+        void syncController?.checkNow();
 
         const updatedOrder = res.data.order;
         this.orders = this.orders.map((o) =>
@@ -1126,12 +1320,16 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         }
 
         this.activeOrder = res.data.order;
+        this.detailModalStale = false;
         this.cancelModalOpen = false;
         this.cancelReason = '';
         this.editingNotes = false;
         this.notesDraft = '';
         toast.push(res.data.message || 'Order cancelled.', 'success');
-        await this.loadOrders();
+        suppressOwnSyncToast();
+        broadcastSyncSignal('orders');
+        await this.loadOrders(true);
+        void syncController?.checkNow();
       } catch {
         toast.push('Network error while cancelling order.', 'error');
       } finally {
