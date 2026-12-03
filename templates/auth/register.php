@@ -15,7 +15,7 @@ $base = $basePath ?? '';
                 <template x-if="debugVerifyUrl">
                     <div class="pt-2 border-t border-emerald-200 dark:border-emerald-800">
                         <p class="text-xs text-emerald-700 dark:text-emerald-300 mb-1">Local dev verification link:</p>
-                        <a :href="debugVerifyUrl" class="text-xs font-semibold underline text-emerald-800 dark:text-emerald-200 break-all" x-text="debugVerifyUrl"></a>
+                        <a href="<?= htmlspecialchars($base . '/verify-email', ENT_QUOTES, 'UTF-8') ?>" :href="debugVerifyUrl" class="text-xs font-semibold underline text-emerald-800 dark:text-emerald-200 break-all" x-text="debugVerifyUrl"></a>
                     </div>
                 </template>
                 <div>

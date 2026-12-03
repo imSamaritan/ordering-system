@@ -4,7 +4,7 @@
  */
 $base = $basePath ?? '';
 ?>
-<div x-data="customerDashboardPage" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-5 sm:space-y-6">
+<div x-data="customerDashboardPage" @open-email-reports-tab.window="setTab('email-reports')" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-5 sm:space-y-6">
     <!-- Page Header -->
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
@@ -46,6 +46,7 @@ $base = $basePath ?? '';
 
         <div class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
             <a
+                href="<?= htmlspecialchars($base . '/api/v1/customer/reports/pdf', ENT_QUOTES, 'UTF-8') ?>"
                 :href="statementPdfUrl('statement')"
                 target="_blank"
                 rel="noopener"
@@ -59,6 +60,7 @@ $base = $basePath ?? '';
 
             <a
                 x-show="selectedCount > 0"
+                href="<?= htmlspecialchars($base . '/api/v1/customer/reports/pdf', ENT_QUOTES, 'UTF-8') ?>"
                 :href="statementPdfUrl('selected')"
                 target="_blank"
                 rel="noopener"
@@ -68,6 +70,7 @@ $base = $basePath ?? '';
             </a>
 
             <a
+                href="<?= htmlspecialchars($base . '/api/v1/customer/reports/csv', ENT_QUOTES, 'UTF-8') ?>"
                 :href="statementCsvUrl('summary', 'filtered')"
                 data-export-csv="summary"
                 class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 px-3.5 py-2.5 sm:py-2 text-sm font-medium shadow-sm transition-colors"
@@ -79,6 +82,7 @@ $base = $basePath ?? '';
             </a>
 
             <a
+                href="<?= htmlspecialchars($base . '/api/v1/customer/reports/csv', ENT_QUOTES, 'UTF-8') ?>"
                 :href="statementCsvUrl('items', 'filtered')"
                 data-export-csv="items"
                 class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 px-3.5 py-2.5 sm:py-2 text-sm font-medium shadow-sm transition-colors"
@@ -152,6 +156,20 @@ $base = $basePath ?? '';
             class="inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer"
         >
             <span>Insights</span>
+        </button>
+
+        <button
+            type="button"
+            role="tab"
+            :aria-selected="(activeTab === 'email-reports').toString()"
+            @click="setTab('email-reports')"
+            data-dashboard-tab="email-reports"
+            :class="activeTab === 'email-reports'
+                ? 'border-emerald-700 dark:border-emerald-400 text-emerald-900 dark:text-emerald-300'
+                : 'border-transparent text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'"
+            class="inline-flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer"
+        >
+            <span>Email Reports</span>
         </button>
 
         <button
@@ -829,6 +847,16 @@ $base = $basePath ?? '';
         </template>
     </div>
 
+    <!-- Email Reports Tab Panel -->
+    <div x-show="activeTab === 'email-reports'" x-cloak>
+        <?php
+        $emailReportsInitialStatus = 'all';
+        $emailReportsAutoLoad = false;
+        $emailReportsSyncUrl = false;
+        require dirname(__DIR__) . '/partials/email_reports.php';
+        ?>
+    </div>
+
     <!-- Profile & Settings Tab Panel -->
     <div x-show="activeTab === 'profile'" x-cloak>
         <?php require dirname(__DIR__) . '/partials/profile_settings.php'; ?>
@@ -1330,6 +1358,7 @@ $base = $basePath ?? '';
                 <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                     <a
                         x-show="activeOrder"
+                        href="<?= htmlspecialchars($base . '/api/v1/customer/reports/pdf', ENT_QUOTES, 'UTF-8') ?>"
                         :href="activeOrder ? statementPdfUrl('single', activeOrder.id) : '#'"
                         target="_blank"
                         rel="noopener"

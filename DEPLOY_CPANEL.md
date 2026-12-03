@@ -26,7 +26,7 @@ This package is pre-built and production-ready for shared cPanel hosting (no Nod
 5. Open **cPanel → phpMyAdmin**, select your new database, click **Import**, and upload:
    - `database/production_install.sql`
    - This creates all 13 tables, records Phinx migration state, seeds categories/units, seeds the 98 catalog products, and creates the initial supplier account (`supplier@freshproduce.co.za`).
-   - *Upgrading an existing live database?* Import `database/production_upgrade_phase15.sql` instead of `production_install.sql` to safely add `order_templates` and `order_template_items` without touching existing data.
+   - *Upgrading an existing live database?* Import `database/production_upgrade_phase26_live_sync.sql` (or `database/production_upgrade_phase15.sql` for older Phase 14 databases) instead of `production_install.sql` to safely apply schema/index upgrades without touching existing data.
 
 ---
 

@@ -414,6 +414,9 @@ final class OrderRepository
 
         $orderByClause = match ($sortByKey) {
             'requested_delivery_date' => "(o.requested_delivery_date IS NULL) ASC, o.requested_delivery_date {$sortDir}, o.id {$sortDir}",
+            'delivered_at' => "(o.delivered_at IS NULL) ASC, o.delivered_at {$sortDir}, o.id {$sortDir}",
+            'cancelled_at' => "(o.cancelled_at IS NULL) ASC, o.cancelled_at {$sortDir}, o.id {$sortDir}",
+            'updated_at' => "o.updated_at {$sortDir}, o.id {$sortDir}",
             'total_amount' => "o.total_amount {$sortDir}, o.id {$sortDir}",
             'status' => "o.status {$sortDir}, o.id {$sortDir}",
             default => "o.ordered_at {$sortDir}, o.id {$sortDir}",
@@ -1169,6 +1172,7 @@ final class OrderRepository
             'received_at' => $this->formatDateTime($row['received_at'] ?? null),
             'delivered_at' => $this->formatDateTime($row['delivered_at'] ?? null),
             'cancelled_at' => $this->formatDateTime($row['cancelled_at'] ?? null),
+            'updated_at' => $this->formatDateTime($row['updated_at'] ?? null),
         ];
     }
 

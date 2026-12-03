@@ -27,8 +27,29 @@ final class SupplierDashboardController
     private const VALID_SORT_BY = [
         'ordered_at',
         'requested_delivery_date',
+        'delivered_at',
+        'cancelled_at',
+        'updated_at',
         'total_amount',
         'status',
+    ];
+
+    private const VALID_SCOPES = [
+        'all',
+        'queue',
+        'invoices',
+    ];
+
+    private const QUEUE_STATUSES = [
+        'pending',
+        'received',
+        'in_progress',
+    ];
+
+    private const INVOICE_STATUSES = [
+        'delivered',
+        'declined',
+        'cancelled',
     ];
 
     private const VALID_DELIVERY_SCHEDULES = [
@@ -49,10 +70,46 @@ final class SupplierDashboardController
 
     public function showDashboard(Request $request, Response $response): Response
     {
+        $query = $request->getQueryParams();
+        $rawTab = isset($query['tab']) ? strtolower(trim((string) $query['tab'])) : 'orders';
+        $initialTab = in_array($rawTab, ['orders', 'companies', 'inventory', 'profile'], true)
+            ? $rawTab
+            : 'orders';
+
         return $this->view->render($response, 'supplier/dashboard.php', [
             'title' => 'Supplier Portal',
             'pageScript' => 'pages/supplierDashboard.js',
-            'initialTab' => 'orders',
+            'initialTab' => $initialTab,
+        ]);
+    }
+
+    public function showInvoices(Request $request, Response $response): Response
+    {
+        $query = $request->getQueryParams();
+        $rawTab = isset($query['tab']) ? strtolower(trim((string) $query['tab'])) : 'delivered';
+        $initialInvoiceTab = in_array($rawTab, self::INVOICE_STATUSES, true)
+            ? $rawTab
+            : 'delivered';
+
+        return $this->view->render($response, 'supplier/invoices.php', [
+            'title' => 'Supplier Orders Invoices',
+            'pageScript' => 'pages/supplierInvoices.js',
+            'initialInvoiceTab' => $initialInvoiceTab,
+        ]);
+    }
+
+    public function showEmailReports(Request $request, Response $response): Response
+    {
+        $query = $request->getQueryParams();
+        $rawStatus = isset($query['status']) ? strtolower(trim((string) $query['status'])) : 'all';
+        $initialEmailStatus = in_array($rawStatus, ['all', 'sent', 'failed'], true)
+            ? $rawStatus
+            : 'all';
+
+        return $this->view->render($response, 'supplier/email_reports.php', [
+            'title' => 'Supplier Email Reports',
+            'pageScript' => 'pages/supplierEmailReports.js',
+            'initialEmailStatus' => $initialEmailStatus,
         ]);
     }
 
@@ -76,6 +133,9 @@ final class SupplierDashboardController
     public function orders(Request $request, Response $response): Response
     {
         $query = $request->getQueryParams();
+        $scopeParam = isset($query['scope']) && trim((string) $query['scope']) !== ''
+            ? strtolower(trim((string) $query['scope']))
+            : 'all';
         $statusParam = isset($query['status']) ? strtolower(trim((string) $query['status'])) : 'all';
         $deliverySchedule = isset($query['delivery_schedule']) ? strtolower(trim((string) $query['delivery_schedule'])) : 'all';
         $dateFrom = isset($query['date_from']) ? trim((string) $query['date_from']) : '';
@@ -98,10 +158,19 @@ final class SupplierDashboardController
 
         $errors = [];
 
+        $scopeStatuses = [];
+        if (!in_array($scopeParam, self::VALID_SCOPES, true)) {
+            $errors['scope'] = 'Invalid scope filter. Allowed: all, queue, invoices.';
+        } elseif ($scopeParam === 'queue') {
+            $scopeStatuses = self::QUEUE_STATUSES;
+        } elseif ($scopeParam === 'invoices') {
+            $scopeStatuses = self::INVOICE_STATUSES;
+        }
+
         $statuses = [];
         if ($statusParam !== '' && $statusParam !== 'all') {
             if ($statusParam === 'open') {
-                $statuses = ['pending', 'received', 'in_progress'];
+                $statuses = self::QUEUE_STATUSES;
             } elseif (in_array($statusParam, self::VALID_STATUSES, true)) {
                 $statuses = [$statusParam];
             } else {
@@ -153,7 +222,7 @@ final class SupplierDashboardController
         }
 
         if (!in_array($sortBy, self::VALID_SORT_BY, true)) {
-            $errors['sort_by'] = 'Invalid sort column. Allowed: ordered_at, requested_delivery_date, total_amount, status.';
+            $errors['sort_by'] = 'Invalid sort column. Allowed: ordered_at, requested_delivery_date, delivered_at, cancelled_at, updated_at, total_amount, status.';
         }
         if (!in_array($sortDir, ['asc', 'desc'], true)) {
             $errors['sort_dir'] = 'Invalid sort direction. Allowed: asc, desc.';
@@ -182,6 +251,7 @@ final class SupplierDashboardController
         }
 
         $baseOrders = $this->orderRepository->findOrdersForSupplier($buyerId, [
+            'statuses' => $scopeStatuses,
             'date_from' => $dateFrom !== '' ? $dateFrom : null,
             'date_to' => $dateTo !== '' ? $dateTo : null,
             'delivery_date_from' => $deliveryDateFrom !== '' ? $deliveryDateFrom : null,
@@ -331,6 +401,7 @@ final class SupplierDashboardController
             'status_counts' => $statusCounts,
             'pagination' => $pagination,
             'filters' => [
+                'scope' => $scopeParam,
                 'status' => $statusParam !== '' ? $statusParam : 'all',
                 'delivery_schedule' => $effectiveDeliverySchedule ?? 'all',
                 'date_from' => $dateFrom !== '' ? $dateFrom : null,

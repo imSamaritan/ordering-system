@@ -122,6 +122,7 @@ export interface Order {
   received_at: string | null;
   delivered_at: string | null;
   cancelled_at?: string | null;
+  updated_at?: string | null;
   item_count?: number;
   items?: OrderItem[];
   status_history?: OrderStatusHistoryEntry[];
@@ -186,8 +187,16 @@ export interface SupplierInventorySummary {
 
 export type SupplierTab = 'orders' | 'companies' | 'inventory' | 'profile';
 
+export type SupplierInvoiceTab = 'delivered' | 'declined' | 'cancelled';
+
 export type SupplierOrderSortBy =
-  'ordered_at' | 'requested_delivery_date' | 'total_amount' | 'status';
+  | 'ordered_at'
+  | 'requested_delivery_date'
+  | 'delivered_at'
+  | 'cancelled_at'
+  | 'updated_at'
+  | 'total_amount'
+  | 'status';
 
 export type DeliverySchedulePreset =
   'all' | 'overdue' | 'due_today' | 'due_tomorrow' | 'upcoming_7d';
@@ -454,6 +463,14 @@ export interface CustomerAnalyticsPayload {
   top_products: AnalyticsTopProduct[];
 }
 
+export type EmailReportStatusFilter = 'all' | 'sent' | 'failed';
+
+export interface EmailReportStatusCounts {
+  all: number;
+  sent: number;
+  failed: number;
+}
+
 export interface EmailNotificationLog {
   id: number;
   order_id: number | null;
@@ -475,6 +492,14 @@ export interface NotificationPagination {
 export interface AccountProfilePayload {
   user: User;
   notifications: EmailNotificationLog[];
+  pagination: NotificationPagination;
+  timezone_label: string;
+}
+
+export interface EmailReportsPayload {
+  user: User;
+  notifications: EmailNotificationLog[];
+  status_counts: EmailReportStatusCounts;
   pagination: NotificationPagination;
   timezone_label: string;
 }

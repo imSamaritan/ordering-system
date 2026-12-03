@@ -25,7 +25,9 @@ $message = (string) ($verificationMessage ?? '');
             <div class="mt-6 pt-6 border-t border-stone-200 dark:border-stone-800 text-left" x-data="verifyResendForm()">
                 <p class="text-xs font-medium text-stone-700 dark:text-stone-300 mb-2">Need a fresh verification link?</p>
                 <form @submit.prevent="submit()" class="flex flex-col sm:flex-row gap-2">
+                    <label for="verify-resend-email" class="sr-only">Email Address</label>
                     <input
+                        id="verify-resend-email"
                         type="email"
                         x-model="email"
                         required
@@ -43,7 +45,7 @@ $message = (string) ($verificationMessage ?? '');
                 <p x-show="error" x-text="error" class="mt-2 text-xs text-red-600 dark:text-red-400"></p>
                 <div x-show="message" class="mt-2 text-xs text-emerald-700 dark:text-emerald-400">
                     <p x-text="message"></p>
-                    <a x-show="debugVerifyUrl" :href="debugVerifyUrl" class="underline font-semibold break-all mt-1 inline-block">Open local verification link</a>
+                    <a x-show="debugVerifyUrl" href="<?= htmlspecialchars($base . '/verify-email', ENT_QUOTES, 'UTF-8') ?>" :href="debugVerifyUrl" class="underline font-semibold break-all mt-1 inline-block">Open local verification link</a>
                 </div>
             </div>
         <?php endif; ?>

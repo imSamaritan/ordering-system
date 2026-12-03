@@ -49,8 +49,14 @@ return static function (App $app): void {
         ->add(new RoleMiddleware('customer', 'company'))
         ->add(JwtCookieAuthMiddleware::class);
 
-    // Supplier Dashboard & Inventory web views
+    // Supplier Dashboard, Orders Invoices Archive, Email Reports & Inventory web views
     $app->get('/supplier', [SupplierDashboardController::class, 'showDashboard'])
+        ->add(new RoleMiddleware('supplier'))
+        ->add(JwtCookieAuthMiddleware::class);
+    $app->get('/supplier/orders/invoices', [SupplierDashboardController::class, 'showInvoices'])
+        ->add(new RoleMiddleware('supplier'))
+        ->add(JwtCookieAuthMiddleware::class);
+    $app->get('/supplier/email-reports', [SupplierDashboardController::class, 'showEmailReports'])
         ->add(new RoleMiddleware('supplier'))
         ->add(JwtCookieAuthMiddleware::class);
     $app->get('/supplier/inventory', [SupplierDashboardController::class, 'showInventory'])
@@ -81,6 +87,7 @@ return static function (App $app): void {
         });
 
         // Public Auth API endpoints
+        $group->get('/auth/session', [AuthController::class, 'session']);
         $group->post('/auth/register', [AuthController::class, 'register']);
         $group->get('/auth/verify-email', [AuthController::class, 'verifyEmailApi']);
         $group->post('/auth/resend-verification', [AuthController::class, 'resendVerification']);
@@ -93,9 +100,10 @@ return static function (App $app): void {
         $group->get('/auth/me', [AuthController::class, 'me'])
             ->add(JwtCookieAuthMiddleware::class);
 
-        // Authenticated Account Profile, Password & Notification History (all roles: customer, company, supplier)
+        // Authenticated Account Profile, Password & Email Reports (all roles: customer, company, supplier)
         $group->group('/profile', function (RouteCollectorProxy $profile): void {
             $profile->get('', [AccountProfileController::class, 'show']);
+            $profile->get('/email-reports', [AccountProfileController::class, 'emailReports']);
             $profile->patch('', [AccountProfileController::class, 'updateProfile']);
             $profile->post('/change-password', [AccountProfileController::class, 'changePassword']);
         })

@@ -23,17 +23,13 @@ test.describe('Production Smoke Suite', () => {
 
     page.on('pageerror', (err) => pageErrors.push(err.message));
     page.on('request', (req) => {
-      if (req.url().endsWith('/api/v1/auth/me')) {
+      if (req.url().endsWith('/api/v1/auth/session')) {
         authMeRequests += 1;
       }
     });
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
-        const text = msg.text();
-        // Anonymous storefront visits probe /api/v1/auth/me which legitimately returns 401
-        if (!text.includes('401 (Unauthorized)')) {
-          consoleErrors.push(text);
-        }
+        consoleErrors.push(msg.text());
       }
     });
 

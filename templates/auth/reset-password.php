@@ -39,7 +39,7 @@ $isValid = !empty($tokenValid);
             <template x-if="successMessage">
                 <div class="text-center">
                     <div class="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 mx-auto flex items-center justify-center text-xl font-bold mb-4">&#10003;</div>
-                    <h1 class="text-xl font-bold text-stone-900 dark:text-stone-100">Password Updated</h1>
+                    <h2 class="text-xl font-bold text-stone-900 dark:text-stone-100">Password Updated</h2>
                     <p class="mt-2 text-sm text-stone-600 dark:text-stone-400" x-text="successMessage"></p>
                     <a
                         href="<?= htmlspecialchars($base . '/login', ENT_QUOTES, 'UTF-8') ?>"

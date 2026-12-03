@@ -211,6 +211,16 @@ final class AuthController
         ], $result['status']);
     }
 
+    public function session(Request $request, Response $response): Response
+    {
+        $user = $this->authService->resolveAuthenticatedUser($request->getCookieParams());
+
+        return ResponseHelper::json($response, [
+            'authenticated' => $user !== null,
+            'user' => $user,
+        ]);
+    }
+
     public function me(Request $request, Response $response): Response
     {
         /** @var array<string, mixed>|null $user */

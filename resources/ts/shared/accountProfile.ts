@@ -355,8 +355,9 @@ export function accountProfilePanel(): AccountProfileComponent {
           'success'
         );
 
-        // Refresh notification history page 1 so the new password_changed email appears immediately
+        // Refresh notification history page 1 & Email Reports tab so the new password_changed email appears immediately
         await this.loadProfile(1, false);
+        window.dispatchEvent(new CustomEvent('email-reports:refresh'));
       } catch {
         window.Alpine?.store('toast').push('Network error while changing password.', 'error');
       } finally {

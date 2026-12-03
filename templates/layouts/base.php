@@ -25,6 +25,9 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
+    <meta name="description" content="<?= htmlspecialchars($metaDescription ?? ($appName . ' — Fresh wholesale and retail produce ordering platform.'), ENT_QUOTES, 'UTF-8') ?>">
+    <link rel="icon" type="image/svg+xml" href="<?= htmlspecialchars($base . '/favicon.svg', ENT_QUOTES, 'UTF-8') ?>">
+    <link rel="alternate icon" href="<?= htmlspecialchars($base . '/favicon.ico', ENT_QUOTES, 'UTF-8') ?>">
     <meta name="app-base-path" content="<?= htmlspecialchars($base, ENT_QUOTES, 'UTF-8') ?>">
     <meta name="app-currency" content="<?= htmlspecialchars($currency ?? 'ZAR', ENT_QUOTES, 'UTF-8') ?>">
     <meta name="app-currency-symbol" content="<?= htmlspecialchars($currencySymbol ?? 'R', ENT_QUOTES, 'UTF-8') ?>">
@@ -397,6 +400,7 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
                             Your cart is currently empty. Add fresh produce items to begin an order.
                         </p>
                         <a
+                            href="<?= htmlspecialchars($base . '/', ENT_QUOTES, 'UTF-8') ?>"
                             :href="storefrontUrl()"
                             @click="$store.cart.close()"
                             class="inline-flex items-center justify-center rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-4 py-2 text-xs font-semibold transition-colors"
@@ -569,6 +573,7 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
 
                 <template x-if="!$store.auth.user && $store.cart.items.length > 0">
                     <a
+                        href="<?= htmlspecialchars($base . '/login', ENT_QUOTES, 'UTF-8') ?>"
                         :href="loginUrl()"
                         class="block w-full text-center rounded-xl bg-amber-500 hover:bg-amber-600 text-stone-950 font-semibold py-3 sm:py-2.5 text-sm transition-colors"
                     >

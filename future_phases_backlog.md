@@ -36,28 +36,12 @@
 
 ---
 
-## 4. Supplier Portal — Dedicated "Running Queue" vs. "Delivered Invoices" View (Grouped by Buyer)
-- **Area:** Supplier Operations Portal (`/supplier`) — *to be discussed & refined before implementation*
-- **Goal:** Separate active daily fulfillment from completed deliveries to reduce visual distraction:
-  - **Running Queue (Default Landing View):** Show only active fulfillment orders (`pending`, `received`, `in_progress`) so suppliers immediately focus on what needs action.
-  - **Dedicated Delivered Invoices View:**
-    - Group delivered invoices under the owning **Company / Customer name** as section headers — reusing the same collapsible header/toggle pattern used for product categories in the global Cart Drawer.
-    - Add a **text filter input** plus a **Company / Customer dropdown** listing all buyer names for quick filtering.
-    - Provide **collapse / expand toggles** per buyer group (and optional Expand All / Collapse All) to conserve vertical space and keep focus on the specific account(s) being reviewed.
-- **Design Notes:**
-  - **Default date window:** Pair the buyer dropdown + search with a default date range (e.g., *Last 30 Days*, expandable to *All Time*) so grouped buyer views stay fast even as historical invoices grow into the thousands.
-  - **`Declined` & `Cancelled` placement:** Keep the Running Queue strictly `pending` / `received` / `in_progress`, and expose `declined` / `cancelled` as secondary filter pills or a toggle in the Completed/Archive view.
-  - **Smart collapse defaults:** Show `Buyer Name · X invoices · R Total` in each collapsible header; default to collapsed when viewing many buyers and auto-expand when filtered to a single buyer.
-
----
-
 ## Suggested Implementation Order (When Approved)
-1. **#3 — Custom Confirmation Utility Modal** (small foundation that immediately upgrades #2 and #4)
+1. **#3 — Custom Confirmation Utility Modal** (small foundation that immediately upgrades #2)
 2. **#2 — Smart Context-Aware Bulk Status Controls**
-3. **#4 — Running Queue vs. Delivered Invoices View (Grouped by Buyer)**
-4. **#1 — Add Products Directly in Saved List Edit Mode**
+3. **#1 — Add Products Directly in Saved List Edit Mode**
 
 ---
 
 ## Review Reminder
-- **Scheduled:** Thursday, `2026-12-03` at `19:00` (SAST) — review and prioritize these four future phases.
+- **Scheduled:** Thursday, `2026-12-03` at `19:00` (SAST) — review and prioritize these three future phases.

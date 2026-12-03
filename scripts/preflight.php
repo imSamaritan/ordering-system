@@ -287,6 +287,7 @@ if ($runFrontend) {
             'public/assets/js/pages/storefront.js',
             'public/assets/js/pages/customerDashboard.js',
             'public/assets/js/pages/supplierDashboard.js',
+            'public/assets/js/pages/supplierInvoices.js',
         ];
         $missing = [];
         foreach ($expected as $rel) {

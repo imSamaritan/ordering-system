@@ -113,13 +113,10 @@ const DELIVERY_SCHEDULE_OPTIONS: readonly DeliveryScheduleOption[] = [
 ];
 
 const QUEUE_STATUS_PILLS: readonly StatusPillOption[] = [
-  { id: 'all', label: 'All' },
+  { id: 'all', label: 'All Open' },
   { id: 'pending', label: 'Pending' },
   { id: 'received', label: 'Received' },
   { id: 'in_progress', label: 'In Progress' },
-  { id: 'delivered', label: 'Delivered' },
-  { id: 'declined', label: 'Declined' },
-  { id: 'cancelled', label: 'Cancelled' },
 ];
 
 const EMPTY_ORDERS_SUMMARY: SupplierOrdersSummary = {
@@ -595,8 +592,14 @@ export function supplierDashboardPage(
     async switchTab(tab: SupplierTab): Promise<void> {
       this.activeTab = tab;
       const base = getBasePath();
-      const targetUrl = tab === 'inventory' ? `${base}/supplier/inventory` : `${base}/supplier`;
-      if (window.location.pathname !== targetUrl) {
+      let targetUrl = `${base}/supplier`;
+      if (tab === 'inventory') {
+        targetUrl = `${base}/supplier/inventory`;
+      } else if (tab === 'companies' || tab === 'profile') {
+        targetUrl = `${base}/supplier?tab=${tab}`;
+      }
+      const currentUrl = `${window.location.pathname}${window.location.search}`;
+      if (currentUrl !== targetUrl) {
         window.history.replaceState({}, '', targetUrl);
       }
 
@@ -622,6 +625,7 @@ export function supplierDashboardPage(
       }
 
       const params = new URLSearchParams();
+      params.set('scope', 'queue');
       if (this.queueStatusFilter !== 'all') {
         params.set('status', this.queueStatusFilter);
       }
@@ -950,6 +954,33 @@ export function supplierDashboardPage(
       this.companyOrderStatusFilter = 'all';
       this.companyOrderNumberFilter = '';
       this.companyPoNumberFilter = '';
+
+      // Wait for Alpine to mount the Order History panel, then smoothly position it for the active viewport
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          const panel = document.getElementById('supplier-company-order-history');
+          if (!panel) {
+            return;
+          }
+          const header = document.querySelector('header');
+          const headerHeight = header ? header.getBoundingClientRect().height : 64;
+          const viewportWidth = window.innerWidth;
+          const topGap = viewportWidth < 640 ? 12 : viewportWidth < 1024 ? 16 : 20;
+          const targetTop = Math.max(
+            0,
+            window.scrollY + panel.getBoundingClientRect().top - headerHeight - topGap
+          );
+          const prefersReducedMotion =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+          window.scrollTo({
+            top: targetTop,
+            behavior: prefersReducedMotion ? 'auto' : 'smooth',
+          });
+        });
+      });
+
       await this.loadCompanyOrders();
     },
 

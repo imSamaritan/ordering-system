@@ -5,86 +5,11 @@
  */
 $allowedTabs = ['orders', 'companies', 'inventory', 'profile'];
 $tab = in_array($initialTab ?? 'orders', $allowedTabs, true) ? (string) ($initialTab ?? 'orders') : 'orders';
+$supplierNavMode = 'dashboard';
+$supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries, manage buyer accounts, and maintain your fresh produce catalog.';
 ?>
 <div x-data="supplierDashboardPage('<?= $tab ?>')" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-5 sm:space-y-6">
-    <!-- Page Header & Tab Switcher -->
-    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-            <div class="flex flex-wrap items-center gap-2.5">
-                <h1 class="text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100 tracking-tight">Supplier Operations Portal</h1>
-                <div
-                    data-live-sync-badge="supplier"
-                    class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 px-2.5 py-1 text-[11px] font-semibold text-stone-700 dark:text-stone-300 shadow-2xs"
-                >
-                    <span
-                        class="w-2 h-2 rounded-full shrink-0"
-                        :class="{
-                            'bg-emerald-500 animate-pulse': syncStatus === 'live' || syncStatus === 'syncing',
-                            'bg-amber-400': syncStatus === 'paused' || syncStatus === 'idle',
-                            'bg-red-500': syncStatus === 'error' || syncStatus === 'stopped'
-                        }"
-                    ></span>
-                    <span x-text="syncPaused ? 'Auto-sync paused' : (syncStatus === 'error' ? 'Reconnecting...' : 'Live')"></span>
-                    <span x-show="lastSyncedLabel !== ''" class="text-stone-400 dark:text-stone-500 font-normal" x-text="'· ' + lastSyncedLabel"></span>
-                    <button
-                        type="button"
-                        @click="toggleLiveSync()"
-                        class="ml-1 text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                        x-text="syncPaused ? 'Resume' : 'Pause'"
-                    ></button>
-                    <button
-                        type="button"
-                        @click="manualRefresh()"
-                        class="ml-0.5 text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 cursor-pointer"
-                        title="Refresh now"
-                        aria-label="Refresh dashboard now"
-                    >&#x21bb;</button>
-                </div>
-            </div>
-            <p class="text-sm text-stone-600 dark:text-stone-400 mt-1">
-                Fulfill incoming orders, track scheduled deliveries, manage buyer accounts, and maintain your fresh produce catalog.
-            </p>
-        </div>
-
-        <div class="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-1 shadow-xs sm:self-start gap-1">
-            <button
-                type="button"
-                @click="switchTab('orders')"
-                data-supplier-tab="orders"
-                class="px-2.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
-                :class="activeTab === 'orders' ? 'bg-emerald-800 dark:bg-emerald-600 text-white shadow-xs' : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'"
-            >
-                Orders Queue
-            </button>
-            <button
-                type="button"
-                @click="switchTab('companies')"
-                data-supplier-tab="companies"
-                class="px-2.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
-                :class="activeTab === 'companies' ? 'bg-emerald-800 dark:bg-emerald-600 text-white shadow-xs' : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'"
-            >
-                Companies &amp; Orders
-            </button>
-            <button
-                type="button"
-                @click="switchTab('inventory')"
-                data-supplier-tab="inventory"
-                class="px-2.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
-                :class="activeTab === 'inventory' ? 'bg-emerald-800 dark:bg-emerald-600 text-white shadow-xs' : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'"
-            >
-                Inventory &amp; Pricing
-            </button>
-            <button
-                type="button"
-                @click="switchTab('profile')"
-                data-supplier-tab="profile"
-                class="px-2.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
-                :class="activeTab === 'profile' ? 'bg-emerald-800 dark:bg-emerald-600 text-white shadow-xs' : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'"
-            >
-                Profile &amp; Settings
-            </button>
-        </div>
-    </div>
+    <?php require __DIR__ . '/partials/nav.php'; ?>
 
     <!-- ===================== TAB 0: UNIFIED INCOMING ORDERS QUEUE ===================== -->
     <div x-show="activeTab === 'orders'" class="space-y-5 sm:space-y-6">
@@ -107,17 +32,17 @@ $tab = in_array($initialTab ?? 'orders', $allowedTabs, true) ? (string) ($initia
             </div>
 
             <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
-                <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Matched Orders</div>
+                <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Open Queue Orders</div>
                 <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100" x-text="queueSummary.count"></div>
                 <div class="mt-1 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400">
-                    <span x-text="queueSummary.delivered_count"></span> delivered
+                    <span x-text="queueSummary.received_count"></span> received &middot; <span x-text="queueSummary.in_progress_count"></span> in progress
                 </div>
             </div>
 
             <div class="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/40 p-4 sm:p-5 shadow-xs">
                 <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300" x-text="selectedQueueOrderIds.length > 0 ? 'Selected Active Revenue' : 'Active Queue Revenue'"></div>
                 <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-emerald-950 dark:text-emerald-100 truncate" x-text="formatPrice(selectedQueueActiveRevenue())"></div>
-                <div class="mt-1 text-[11px] sm:text-xs text-emerald-700 dark:text-emerald-400" x-text="selectedQueueOrderIds.length > 0 ? (selectedQueueOrderIds.length + ' selected on page') : 'Excluding declined &amp; cancelled'"></div>
+                <div class="mt-1 text-[11px] sm:text-xs text-emerald-700 dark:text-emerald-400" x-text="selectedQueueOrderIds.length > 0 ? (selectedQueueOrderIds.length + ' selected on page') : 'Open fulfillment pipeline'"></div>
             </div>
         </div>
 
@@ -641,7 +566,11 @@ $tab = in_array($initialTab ?? 'orders', $allowedTabs, true) ? (string) ($initia
 
         <!-- Selected Company Orders Panel -->
         <template x-if="selectedCompany">
-            <div class="rounded-2xl border border-emerald-200 dark:border-emerald-800/80 bg-white dark:bg-stone-900 shadow-sm overflow-hidden">
+            <div
+                id="supplier-company-order-history"
+                data-company-order-history="true"
+                class="scroll-mt-20 sm:scroll-mt-24 rounded-2xl border border-emerald-200 dark:border-emerald-800/80 bg-white dark:bg-stone-900 shadow-sm overflow-hidden"
+            >
                 <div class="px-4 sm:px-5 py-4 bg-emerald-900 dark:bg-emerald-950 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                     <div class="min-w-0">
                         <h3 class="text-base font-bold break-words" x-text="selectedCompany.display_name + ' — Order History'"></h3>

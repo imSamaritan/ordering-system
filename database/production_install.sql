@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS `products` (
   UNIQUE KEY `uq_products_slug` (`slug`),
   KEY `idx_products_category_active` (`category_id`,`is_active`),
   KEY `idx_products_active` (`is_active`),
+  KEY `idx_products_updated_at` (`updated_at`),
   KEY `fk_products_unit` (`unit_id`),
   CONSTRAINT `fk_products_category` FOREIGN KEY (`category_id`) REFERENCES `categories` (`id`) ON DELETE RESTRICT ON UPDATE NO ACTION,
   CONSTRAINT `fk_products_unit` FOREIGN KEY (`unit_id`) REFERENCES `units` (`id`) ON DELETE RESTRICT ON UPDATE NO ACTION
@@ -131,6 +132,8 @@ CREATE TABLE IF NOT EXISTS `orders` (
   KEY `idx_orders_user_delivery_date` (`user_id`,`requested_delivery_date`),
   KEY `idx_orders_user_po_number` (`user_id`,`po_number`),
   KEY `idx_orders_delivery_status` (`requested_delivery_date`,`status`),
+  KEY `idx_orders_updated_at` (`updated_at`),
+  KEY `idx_orders_user_updated_at` (`user_id`,`updated_at`),
   CONSTRAINT `fk_orders_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE NO ACTION
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -216,7 +219,10 @@ INSERT IGNORE INTO `phinxlog` (`version`, `migration_name`, `start_time`, `end_t
   (20261126000100, 'CreateInitialSchema', NOW(), NOW(), 0),
   (20261126000200, 'CreatePasswordResetsTable', NOW(), NOW(), 0),
   (20261128000300, 'AddCancelledOrderStatus', NOW(), NOW(), 0),
-  (20261128000400, 'CreateOrderTemplatesTables', NOW(), NOW(), 0);
+  (20261128000400, 'CreateOrderTemplatesTables', NOW(), NOW(), 0),
+  (20261129000500, 'AddPoAndDeliveryDateToOrders', NOW(), NOW(), 0),
+  (20261130000600, 'AddSupplierDeliveryScheduleIndex', NOW(), NOW(), 0),
+  (20261130000700, 'AddLiveSyncIndexes', NOW(), NOW(), 0);
 
 -- Seed categories
 INSERT IGNORE INTO `categories` (`id`, `name`, `slug`, `sort_order`) VALUES

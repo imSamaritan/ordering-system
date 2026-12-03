@@ -28,8 +28,10 @@ export function createAuthStore(): AuthStore {
       this.loading = true;
       initPromise = (async () => {
         try {
-          const res = await apiRequest<{ user: User }>('/auth/me');
-          this.user = res.success && res.data ? res.data.user : null;
+          const res = await apiRequest<{ authenticated?: boolean; user: User | null }>(
+            '/auth/session'
+          );
+          this.user = res.success && res.data && res.data.user ? res.data.user : null;
           if (this.user?.role === 'supplier') {
             const cart = window.Alpine?.store('cart') as CartStore | undefined;
             cart?.close();

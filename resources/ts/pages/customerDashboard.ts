@@ -96,7 +96,7 @@ const EMPTY_PAGINATION: OrdersPagination = {
 };
 
 export interface CustomerDashboardComponent {
-  activeTab: 'orders' | 'templates' | 'insights' | 'profile';
+  activeTab: 'orders' | 'templates' | 'insights' | 'email-reports' | 'profile';
   orders: Order[];
   summary: CustomerOrdersSummary;
   pagination: OrdersPagination;
@@ -159,7 +159,7 @@ export interface CustomerDashboardComponent {
   deletingTemplateBusy: boolean;
   init(): Promise<void>;
   destroy(): void;
-  setTab(tab: 'orders' | 'templates' | 'insights' | 'profile'): void;
+  setTab(tab: 'orders' | 'templates' | 'insights' | 'email-reports' | 'profile'): void;
   toggleLiveSync(): void;
   manualRefresh(): Promise<void>;
   reloadActiveOrder(): Promise<void>;
@@ -409,6 +409,8 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         refreshes.push(this.loadAnalytics());
       } else if (this.activeTab === 'templates') {
         refreshes.push(this.loadTemplates());
+      } else if (this.activeTab === 'email-reports') {
+        window.dispatchEvent(new CustomEvent('email-reports:refresh'));
       }
       if (this.detailModalOpen && this.activeOrder && !this.editingNotes && !this.savingNotes) {
         refreshes.push(this.reloadActiveOrder());
@@ -440,7 +442,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       return this.highlightedOrderIds.includes(orderId);
     },
 
-    setTab(tab: 'orders' | 'templates' | 'insights' | 'profile'): void {
+    setTab(tab: 'orders' | 'templates' | 'insights' | 'email-reports' | 'profile'): void {
       this.activeTab = tab;
       if (tab === 'orders') {
         void this.loadOrders(true);
@@ -448,6 +450,8 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         void this.loadTemplates();
       } else if (tab === 'insights' && this.analytics === null && !this.analyticsLoading) {
         void this.loadAnalytics();
+      } else if (tab === 'email-reports') {
+        window.dispatchEvent(new CustomEvent('email-reports-tab-activated'));
       } else if (tab === 'profile') {
         window.dispatchEvent(new CustomEvent('profile-tab-activated'));
       }

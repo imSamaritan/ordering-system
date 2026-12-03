@@ -54,6 +54,54 @@ final class AccountProfileController
         ]);
     }
 
+    public function emailReports(Request $request, Response $response): Response
+    {
+        $authUser = $this->resolveAuthUser($request);
+        if ($authUser === null) {
+            return ResponseHelper::error($response, 'Authentication required.', 401);
+        }
+
+        $userId = (int) $authUser['id'];
+        $user = $this->userRepository->findById($userId);
+        if ($user === null) {
+            return ResponseHelper::error($response, 'Account not found.', 404);
+        }
+
+        $query = $request->getQueryParams();
+        $status = isset($query['status']) && trim((string) $query['status']) !== ''
+            ? strtolower(trim((string) $query['status']))
+            : 'all';
+
+        if (!in_array($status, ['all', 'sent', 'failed'], true)) {
+            return ResponseHelper::error($response, 'Invalid email status filter. Allowed: all, sent, failed.', 422, [
+                'status' => 'Invalid email status filter. Allowed: all, sent, failed.',
+            ]);
+        }
+
+        $search = isset($query['search']) ? trim((string) $query['search']) : '';
+        $page = isset($query['page']) && is_numeric($query['page']) ? max(1, (int) $query['page']) : 1;
+        $perPage = isset($query['per_page']) && is_numeric($query['per_page'])
+            ? max(1, min(50, (int) $query['per_page']))
+            : 10;
+
+        $logPage = $this->emailLogRepository->findPaginatedByUserId($userId, $page, $perPage, [
+            'status' => $status,
+            'search' => $search !== '' ? $search : null,
+        ]);
+        $statusCounts = $this->emailLogRepository->getStatusCountsByUserId(
+            $userId,
+            $search !== '' ? $search : null
+        );
+
+        return ResponseHelper::json($response, [
+            'user' => UserRepository::toPublicArray($user),
+            'notifications' => $logPage['items'],
+            'status_counts' => $statusCounts,
+            'pagination' => $logPage['pagination'],
+            'timezone_label' => Timezone::label($this->timezone),
+        ]);
+    }
+
     public function updateProfile(Request $request, Response $response): Response
     {
         $authUser = $this->resolveAuthUser($request);

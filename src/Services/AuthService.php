@@ -273,6 +273,28 @@ final class AuthService
         }
     }
 
+    /**
+     * Resolve the currently authenticated public user array from request cookies, or null when anonymous/invalid.
+     *
+     * @param array<string, mixed> $cookies
+     * @return array<string, mixed>|null
+     */
+    public function resolveAuthenticatedUser(array $cookies): ?array
+    {
+        $token = (string) ($cookies[$this->cookieName] ?? '');
+        $claims = $this->decodeToken($token);
+        if ($claims === null) {
+            return null;
+        }
+
+        $user = $this->userRepository->findById($claims['sub']);
+        if ($user === null || (int) ($user['is_active'] ?? 0) !== 1 || $user['email_verified_at'] === null) {
+            return null;
+        }
+
+        return UserRepository::toPublicArray($user);
+    }
+
     public function buildAuthCookieHeader(string $jwt, bool $isSecure): string
     {
         $parts = [

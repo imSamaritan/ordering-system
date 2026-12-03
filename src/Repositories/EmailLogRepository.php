@@ -50,17 +50,49 @@ final class EmailLogRepository
     /**
      * Returns paginated email notification logs for a specific user (newest first).
      *
+     * @param array{status?: ?string, search?: ?string} $filters
      * @return array{
      *   items: list<array<string, mixed>>,
      *   pagination: array{page: int, per_page: int, total: int, total_pages: int}
      * }
      */
-    public function findPaginatedByUserId(int $userId, int $page = 1, int $perPage = 10): array
-    {
+    public function findPaginatedByUserId(
+        int $userId,
+        int $page = 1,
+        int $perPage = 10,
+        array $filters = []
+    ): array {
         $perPage = max(1, min(50, $perPage));
+        $status = isset($filters['status']) ? strtolower(trim((string) $filters['status'])) : 'all';
+        $search = isset($filters['search']) ? trim((string) $filters['search']) : '';
+
+        $where = ['el.user_id = %i' => $userId];
+        $whereSql = ['el.user_id = %i'];
+        $whereArgs = [$userId];
+
+        if ($status === 'sent' || $status === 'failed') {
+            $whereSql[] = 'el.status = %s';
+            $whereArgs[] = $status;
+        }
+
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $whereSql[] = '(el.subject LIKE %s OR o.order_number LIKE %s OR el.email_type LIKE %s OR el.recipient_email LIKE %s)';
+            $whereArgs[] = $like;
+            $whereArgs[] = $like;
+            $whereArgs[] = $like;
+            $whereArgs[] = $like;
+        }
+
+        unset($where);
+        $whereClause = implode(' AND ', $whereSql);
+
         $total = (int) $this->db->query(
-            'SELECT COUNT(*) FROM email_logs WHERE user_id = %i',
-            $userId
+            "SELECT COUNT(*)
+             FROM email_logs el
+             LEFT JOIN orders o ON o.id = el.order_id
+             WHERE {$whereClause}",
+            ...$whereArgs
         )->fetchSingle();
 
         $totalPages = $total > 0 ? (int) ceil($total / $perPage) : 1;
@@ -68,7 +100,7 @@ final class EmailLogRepository
         $offset = ($page - 1) * $perPage;
 
         $rows = $this->db->query(
-            'SELECT
+            "SELECT
                 el.id,
                 el.order_id,
                 o.order_number,
@@ -79,12 +111,10 @@ final class EmailLogRepository
                 el.sent_at
              FROM email_logs el
              LEFT JOIN orders o ON o.id = el.order_id
-             WHERE el.user_id = %i
+             WHERE {$whereClause}
              ORDER BY el.sent_at DESC, el.id DESC
-             LIMIT %i OFFSET %i',
-            $userId,
-            $perPage,
-            $offset
+             LIMIT %i OFFSET %i",
+            ...[...$whereArgs, $perPage, $offset]
         )->fetchAll();
 
         $items = [];
@@ -116,5 +146,55 @@ final class EmailLogRepository
                 'total_pages' => $totalPages,
             ],
         ];
+    }
+
+    /**
+     * Returns email log status counts (all, sent, failed) for a specific user,
+     * optionally scoped by a search query.
+     *
+     * @return array{all: int, sent: int, failed: int}
+     */
+    public function getStatusCountsByUserId(int $userId, ?string $search = null): array
+    {
+        $search = $search !== null ? trim($search) : '';
+        $whereSql = ['el.user_id = %i'];
+        $whereArgs = [$userId];
+
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $whereSql[] = '(el.subject LIKE %s OR o.order_number LIKE %s OR el.email_type LIKE %s OR el.recipient_email LIKE %s)';
+            $whereArgs[] = $like;
+            $whereArgs[] = $like;
+            $whereArgs[] = $like;
+            $whereArgs[] = $like;
+        }
+
+        $whereClause = implode(' AND ', $whereSql);
+        $rows = $this->db->query(
+            "SELECT el.status, COUNT(*) AS cnt
+             FROM email_logs el
+             LEFT JOIN orders o ON o.id = el.order_id
+             WHERE {$whereClause}
+             GROUP BY el.status",
+            ...$whereArgs
+        )->fetchAll();
+
+        $counts = [
+            'all' => 0,
+            'sent' => 0,
+            'failed' => 0,
+        ];
+
+        foreach ($rows as $row) {
+            $data = $row->toArray();
+            $status = (string) ($data['status'] ?? '');
+            $cnt = (int) ($data['cnt'] ?? 0);
+            if ($status === 'sent' || $status === 'failed') {
+                $counts[$status] = $cnt;
+            }
+            $counts['all'] += $cnt;
+        }
+
+        return $counts;
     }
 }

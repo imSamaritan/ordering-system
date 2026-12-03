@@ -24,16 +24,22 @@ describe('authStore', () => {
     vi.unstubAllGlobals();
   });
 
-  it('deduplicates concurrent and repeated init() calls to /auth/me', async () => {
+  it('deduplicates concurrent and repeated init() calls to /auth/session', async () => {
     const fetchMock = vi.fn().mockImplementation(
       () =>
         new Promise<Response>((resolve) => {
           setTimeout(() => {
             resolve(
-              new Response(JSON.stringify({ success: true, data: { user: sampleCustomer } }), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' },
-              })
+              new Response(
+                JSON.stringify({
+                  success: true,
+                  data: { authenticated: true, user: sampleCustomer },
+                }),
+                {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json' },
+                }
+              )
             );
           }, 10);
         })
@@ -51,8 +57,8 @@ describe('authStore', () => {
 
   it('marks unauthenticated init() complete without firing duplicate requests', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ success: false, message: 'Unauthorized' }), {
-        status: 401,
+      new Response(JSON.stringify({ success: true, data: { authenticated: false, user: null } }), {
+        status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
     );
@@ -67,14 +73,17 @@ describe('authStore', () => {
     expect(store.loading).toBe(false);
   });
 
-  it('resets initialization state on logout so a subsequent init() re-fetches /auth/me', async () => {
+  it('resets initialization state on logout so a subsequent init() re-fetches /auth/session', async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ success: true, data: { user: sampleCustomer } }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
+        new Response(
+          JSON.stringify({ success: true, data: { authenticated: true, user: sampleCustomer } }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        )
       )
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ success: true }), {
@@ -83,10 +92,13 @@ describe('authStore', () => {
         })
       )
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ success: false, message: 'Unauthorized' }), {
-          status: 401,
-          headers: { 'Content-Type': 'application/json' },
-        })
+        new Response(
+          JSON.stringify({ success: true, data: { authenticated: false, user: null } }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        )
       );
     vi.stubGlobal('fetch', fetchMock);
 

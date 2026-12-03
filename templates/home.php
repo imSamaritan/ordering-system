@@ -6,6 +6,9 @@
                 <span class="inline-flex items-center rounded-full bg-emerald-700/70 dark:bg-emerald-800/70 px-3 py-1 text-xs font-semibold text-emerald-100">
                     Fresh Wholesale &amp; Retail Produce
                 </span>
+                <h1 class="mt-2 text-lg sm:text-xl font-bold tracking-tight text-white">
+                    Fresh Produce Storefront
+                </h1>
             </div>
 
             <div class="w-full lg:w-96">
@@ -59,6 +62,8 @@
         >
             <button
                 type="button"
+                role="tab"
+                :aria-selected="(selectedCategory === 'all').toString()"
                 @click="selectCategory('all')"
                 :class="selectedCategory === 'all'
                     ? 'bg-emerald-900 text-white border-emerald-900 dark:bg-emerald-600 dark:border-emerald-500 shadow-xs'
@@ -71,6 +76,8 @@
             <template x-for="cat in categories" :key="cat.id">
                 <button
                     type="button"
+                    role="tab"
+                    :aria-selected="(selectedCategory === cat.slug).toString()"
                     @click="selectCategory(cat.slug)"
                     :class="selectedCategory === cat.slug
                         ? 'bg-emerald-900 text-white border-emerald-900 dark:bg-emerald-600 dark:border-emerald-500 shadow-xs'
@@ -175,7 +182,7 @@
                 <div class="p-4 flex-1 flex flex-col justify-between gap-3">
                     <div>
                         <p class="text-[11px] font-mono text-stone-400 dark:text-stone-500" x-text="product.sku"></p>
-                        <h3 class="mt-0.5 font-semibold text-stone-900 dark:text-stone-100 leading-snug" x-text="product.description"></h3>
+                        <h2 class="mt-0.5 text-base font-semibold text-stone-900 dark:text-stone-100 leading-snug" x-text="product.description"></h2>
                         <div class="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                             <p class="text-lg font-bold text-emerald-900 dark:text-emerald-400">
                                 <span x-text="formatPrice(product.unit_price)"></span>

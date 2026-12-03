@@ -29,7 +29,7 @@ $base = $basePath ?? '';
             <div class="mb-4 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 p-3.5 text-sm text-emerald-900 dark:text-emerald-200">
                 <p x-text="resendMessage"></p>
                 <template x-if="debugVerifyUrl">
-                    <a :href="debugVerifyUrl" class="mt-2 inline-block text-xs font-semibold underline text-emerald-700 dark:text-emerald-300 break-all">
+                    <a href="<?= htmlspecialchars($base . '/verify-email', ENT_QUOTES, 'UTF-8') ?>" :href="debugVerifyUrl" class="mt-2 inline-block text-xs font-semibold underline text-emerald-700 dark:text-emerald-300 break-all">
                         Open local verification link
                     </a>
                 </template>
