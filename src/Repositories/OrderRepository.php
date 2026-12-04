@@ -1104,7 +1104,7 @@ final class OrderRepository
         $detailChecksum = $orderAgg ? (int) $orderAgg['detail_checksum'] : 0;
 
         $latestHistoryRow = $this->db->query(
-            "SELECT
+            'SELECT
                 h.id AS history_id,
                 h.order_id,
                 o.order_number,
@@ -1115,7 +1115,7 @@ final class OrderRepository
              INNER JOIN orders o ON o.id = h.order_id
              WHERE o.user_id = %i
              ORDER BY h.id DESC
-             LIMIT 1",
+             LIMIT 1',
             $userId
         )->fetch();
 

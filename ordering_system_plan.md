@@ -189,6 +189,7 @@ See [`supplier_dashboard_oms_roadmap.md`](supplier_dashboard_oms_roadmap.md) for
 
 ### Mandatory Release Gate After Every Phase
 
-1. Run the unified preflight guardrail (`composer preflight` / `php scripts/preflight.php` — covering Laravel Pint, PHPStan Level 6, PHPUnit, ESLint, Prettier, `tsc --noEmit`, Alpine.js contract/XSS check, Vitest, production asset build, and security audits) until 100% green.
-2. Create a new phase branch (e.g., `phase-1-setup`) and commit all verified changes.
-3. Push the phase branch to GitHub `origin`, checkout `main`, merge the phase branch into `main`, and push `main` to `origin`.
+1. **Always run `composer cs:fix`** (Laravel Pint auto-formatter) on every task/phase before verification or committing, so PSR-12 and `pint.json` rules (`single_quote`, `declare_strict_types`, `ordered_imports`, `no_unused_imports`, etc.) never fail in GitHub Actions CI.
+2. Run the unified preflight guardrail (`composer preflight` / `php scripts/preflight.php` — covering Laravel Pint `composer cs:check`, PHPStan Level 6, PHPUnit, ESLint, Prettier, `tsc --noEmit`, Alpine.js contract/XSS check, Vitest, production asset build, and security audits) until 100% green.
+3. Create a new phase branch (e.g., `phase-1-setup`) and commit all verified changes.
+4. Push the phase branch to GitHub `origin`, checkout `main`, merge the phase branch into `main`, and push `main` to `origin`.
