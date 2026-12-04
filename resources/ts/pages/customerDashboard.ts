@@ -18,12 +18,22 @@ import {
   type DatePresetOption,
 } from '../shared/datePresets.js';
 import { buildOrderProgress, getLocalTodayDateString } from '../shared/orderProgress.js';
+import {
+  buildPaginationItems,
+  CUSTOMER_PER_PAGE_OPTIONS,
+  CUSTOMER_PER_PAGE_STORAGE_KEY,
+  DEFAULT_CUSTOMER_PER_PAGE,
+  loadSavedPerPage,
+  savePerPage,
+  type PaginationItem,
+} from '../shared/pagination.js';
 import type {
   AnalyticsTimeframe,
   AnalyticsTopProduct,
   CartItem,
   CustomerAnalyticsPayload,
   CustomerOrdersSummary,
+  CustomerOrderStatusCounts,
   Order,
   OrderItem,
   OrderProgressSummary,
@@ -41,7 +51,18 @@ import type {
 interface CustomerOrdersPayload {
   orders: Order[];
   summary: CustomerOrdersSummary;
+  status_counts?: CustomerOrderStatusCounts;
   pagination?: OrdersPagination;
+}
+
+interface StatusPillOption {
+  id: string;
+  label: string;
+}
+
+interface ActiveFilterChip {
+  key: 'status' | 'date_range' | 'order_number' | 'po_number' | 'product_search';
+  label: string;
 }
 
 interface CustomerOrderDetailPayload {
@@ -89,16 +110,38 @@ const EMPTY_SUMMARY: CustomerOrdersSummary = {
 
 const EMPTY_PAGINATION: OrdersPagination = {
   page: 1,
-  per_page: 15,
+  per_page: DEFAULT_CUSTOMER_PER_PAGE,
   total: 0,
   total_pages: 0,
   paginated: true,
 };
 
+const EMPTY_STATUS_COUNTS: CustomerOrderStatusCounts = {
+  all: 0,
+  open: 0,
+  pending: 0,
+  received: 0,
+  in_progress: 0,
+  delivered: 0,
+  declined: 0,
+  cancelled: 0,
+};
+
+const CUSTOMER_STATUS_PILLS: readonly StatusPillOption[] = [
+  { id: 'all', label: 'All' },
+  { id: 'open', label: 'Open' },
+  { id: 'delivered', label: 'Delivered' },
+  { id: 'declined', label: 'Declined' },
+  { id: 'cancelled', label: 'Cancelled' },
+];
+
 export interface CustomerDashboardComponent {
   activeTab: 'orders' | 'templates' | 'insights' | 'email-reports' | 'profile';
   orders: Order[];
   summary: CustomerOrdersSummary;
+  statusCounts: CustomerOrderStatusCounts;
+  statusPills: readonly StatusPillOption[];
+  perPageOptions: readonly number[];
   pagination: OrdersPagination;
   currentPage: number;
   perPage: number;
@@ -170,12 +213,20 @@ export interface CustomerDashboardComponent {
   setAnalyticsTimeframe(timeframe: AnalyticsTimeframe): Promise<void>;
   applyFilters(): Promise<void>;
   resetFilters(): Promise<void>;
+  scheduleFilterSearch(): void;
+  selectStatusFilter(status: string): Promise<void>;
+  statusPillCount(statusId: string): number;
+  statusPillClass(statusId: string): string;
+  get activeFilterChips(): ActiveFilterChip[];
+  clearFilterChip(key: ActiveFilterChip['key']): Promise<void>;
   applyDatePreset(preset: DatePresetId): Promise<void>;
   get activeDatePreset(): DatePresetId | null;
   toggleSort(column: OrderSortBy): Promise<void>;
   get mobileSortValue(): string;
   setMobileSort(value: string): Promise<void>;
   goToPage(page: number): Promise<void>;
+  setPerPage(value: string | number): Promise<void>;
+  get visiblePageItems(): PaginationItem[];
   get pageStartIndex(): number;
   get pageEndIndex(): number;
   get maxMonthlySpend(): number;
@@ -234,18 +285,35 @@ export interface CustomerDashboardComponent {
 export function customerDashboardPage(): CustomerDashboardComponent {
   let syncController: LiveSyncController | null = null;
   let suppressSyncToastUntil = 0;
+  let searchDebounceTimer: number | null = null;
 
   const suppressOwnSyncToast = (): void => {
     suppressSyncToastUntil = Date.now() + 2500;
   };
 
+  const clearSearchDebounce = (): void => {
+    if (searchDebounceTimer !== null) {
+      window.clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
+  };
+
+  const initialPerPage = loadSavedPerPage(
+    CUSTOMER_PER_PAGE_STORAGE_KEY,
+    CUSTOMER_PER_PAGE_OPTIONS,
+    DEFAULT_CUSTOMER_PER_PAGE
+  );
+
   return {
     activeTab: 'orders',
     orders: [],
     summary: { ...EMPTY_SUMMARY },
-    pagination: { ...EMPTY_PAGINATION },
+    statusCounts: { ...EMPTY_STATUS_COUNTS },
+    statusPills: CUSTOMER_STATUS_PILLS,
+    perPageOptions: CUSTOMER_PER_PAGE_OPTIONS,
+    pagination: { ...EMPTY_PAGINATION, per_page: initialPerPage },
     currentPage: 1,
-    perPage: 15,
+    perPage: initialPerPage,
     selectedOrderIds: [],
     loading: true,
     loadError: '',
@@ -386,6 +454,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     },
 
     destroy(): void {
+      clearSearchDebounce();
       syncController?.stop();
       syncController = null;
     },
@@ -558,6 +627,19 @@ export function customerDashboardPage(): CustomerDashboardComponent {
 
         this.orders = res.data.orders;
         this.summary = res.data.summary;
+        this.statusCounts = res.data.status_counts ?? {
+          all: res.data.summary.count,
+          open:
+            res.data.summary.pending_count +
+            res.data.summary.received_count +
+            res.data.summary.in_progress_count,
+          pending: res.data.summary.pending_count,
+          received: res.data.summary.received_count,
+          in_progress: res.data.summary.in_progress_count,
+          delivered: res.data.summary.delivered_count,
+          declined: res.data.summary.declined_count,
+          cancelled: res.data.summary.cancelled_count,
+        };
         this.loadError = '';
         this.pagination = res.data.pagination ?? {
           page: 1,
@@ -611,6 +693,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     },
 
     async applyFilters(): Promise<void> {
+      clearSearchDebounce();
       if (this.dateFrom !== '' && this.dateTo !== '' && this.dateFrom > this.dateTo) {
         const toast = window.Alpine.store('toast');
         toast.push('Start date cannot be later than end date.', 'error');
@@ -621,6 +704,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     },
 
     async resetFilters(): Promise<void> {
+      clearSearchDebounce();
       this.dateFrom = '';
       this.dateTo = '';
       this.orderNumberFilter = '';
@@ -629,6 +713,112 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.statusFilter = 'all';
       this.sortBy = 'ordered_at';
       this.sortDir = 'desc';
+      this.currentPage = 1;
+      await this.loadOrders();
+    },
+
+    scheduleFilterSearch(): void {
+      clearSearchDebounce();
+      searchDebounceTimer = window.setTimeout(() => {
+        searchDebounceTimer = null;
+        void this.applyFilters();
+      }, 300);
+    },
+
+    async selectStatusFilter(status: string): Promise<void> {
+      clearSearchDebounce();
+      if (this.statusFilter === status) {
+        return;
+      }
+      this.statusFilter = status;
+      this.currentPage = 1;
+      await this.loadOrders();
+    },
+
+    statusPillCount(statusId: string): number {
+      switch (statusId) {
+        case 'all':
+          return this.statusCounts.all;
+        case 'open':
+          return this.statusCounts.open;
+        case 'delivered':
+          return this.statusCounts.delivered;
+        case 'declined':
+          return this.statusCounts.declined;
+        case 'cancelled':
+          return this.statusCounts.cancelled;
+        default:
+          return 0;
+      }
+    },
+
+    statusPillClass(statusId: string): string {
+      const isActive = this.statusFilter === statusId;
+      if (isActive) {
+        if (statusId === 'declined') {
+          return 'bg-red-700 text-white border-red-700 dark:bg-red-600 dark:border-red-600';
+        }
+        if (statusId === 'cancelled') {
+          return 'bg-slate-700 text-white border-slate-700 dark:bg-slate-600 dark:border-slate-600';
+        }
+        return 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-600 dark:border-emerald-600';
+      }
+      return 'bg-stone-50 dark:bg-stone-950 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800';
+    },
+
+    get activeFilterChips(): ActiveFilterChip[] {
+      const chips: ActiveFilterChip[] = [];
+      if (this.statusFilter !== '' && this.statusFilter !== 'all') {
+        const labelMap: Record<string, string> = {
+          open: 'Open Orders',
+          complete_and_declined: 'Delivered & Declined',
+          pending: 'Pending',
+          received: 'Received',
+          in_progress: 'In Progress',
+          delivered: 'Delivered',
+          declined: 'Declined',
+          cancelled: 'Cancelled',
+        };
+        chips.push({
+          key: 'status',
+          label: `Status: ${labelMap[this.statusFilter] ?? this.statusFilter}`,
+        });
+      }
+      if (this.dateFrom.trim() !== '' || this.dateTo.trim() !== '') {
+        const rangeLabel =
+          this.dateFrom && this.dateTo
+            ? `${this.dateFrom} → ${this.dateTo}`
+            : this.dateFrom
+              ? `From ${this.dateFrom}`
+              : `Until ${this.dateTo}`;
+        chips.push({ key: 'date_range', label: `Date: ${rangeLabel}` });
+      }
+      if (this.orderNumberFilter.trim() !== '') {
+        chips.push({ key: 'order_number', label: `Order #: ${this.orderNumberFilter.trim()}` });
+      }
+      if (this.poNumberFilter.trim() !== '') {
+        chips.push({ key: 'po_number', label: `PO #: ${this.poNumberFilter.trim()}` });
+      }
+      if (this.productSearchFilter.trim() !== '') {
+        chips.push({ key: 'product_search', label: `Item: ${this.productSearchFilter.trim()}` });
+      }
+      return chips;
+    },
+
+    async clearFilterChip(key: ActiveFilterChip['key']): Promise<void> {
+      clearSearchDebounce();
+      if (key === 'status') {
+        this.statusFilter = 'all';
+      } else if (key === 'date_range') {
+        this.dateFrom = '';
+        this.dateTo = '';
+      } else if (key === 'order_number') {
+        this.orderNumberFilter = '';
+      } else if (key === 'po_number') {
+        this.poNumberFilter = '';
+      } else if (key === 'product_search') {
+        this.productSearchFilter = '';
+      }
       this.currentPage = 1;
       await this.loadOrders();
     },
@@ -682,6 +872,26 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       }
       this.currentPage = page;
       await this.loadOrders();
+    },
+
+    async setPerPage(value: string | number): Promise<void> {
+      const parsed = typeof value === 'number' ? value : Number.parseInt(value, 10);
+      if (
+        !CUSTOMER_PER_PAGE_OPTIONS.includes(parsed as (typeof CUSTOMER_PER_PAGE_OPTIONS)[number])
+      ) {
+        return;
+      }
+      if (this.perPage === parsed) {
+        return;
+      }
+      this.perPage = parsed;
+      savePerPage(CUSTOMER_PER_PAGE_STORAGE_KEY, parsed);
+      this.currentPage = 1;
+      await this.loadOrders();
+    },
+
+    get visiblePageItems(): PaginationItem[] {
+      return buildPaginationItems(this.pagination.page, this.pagination.total_pages);
     },
 
     get pageStartIndex(): number {

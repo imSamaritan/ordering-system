@@ -195,7 +195,7 @@ $base = $basePath ?? '';
             <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">Total Spend (Selected)</div>
             <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-emerald-950 dark:text-emerald-100 truncate" x-text="formatPrice(selectedTotalSpend)"></div>
             <div class="mt-1 text-[11px] sm:text-xs text-emerald-700 dark:text-emerald-400">
-                <span x-text="selectedCount"></span> of <span x-text="orders.length"></span> invoices
+                <span x-text="selectedCount"></span> of <span x-text="orders.length"></span> on this page<span x-show="pagination.total > orders.length" x-text="' (' + pagination.total + ' matched)'"></span>
             </div>
         </div>
 
@@ -231,30 +231,56 @@ $base = $basePath ?? '';
         @submit.prevent="applyFilters()"
         class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs space-y-4"
     >
-        <!-- Quick Date Presets -->
-        <div class="flex flex-wrap items-center gap-2">
-            <span class="text-xs font-semibold text-stone-500 dark:text-stone-400 mr-1">Quick Range:</span>
-            <template x-for="preset in datePresets" :key="preset.id">
-                <button
-                    type="button"
-                    @click="applyDatePreset(preset.id)"
-                    :data-date-preset="preset.id"
-                    :class="activeDatePreset === preset.id
-                        ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-600 dark:border-emerald-600'
-                        : 'bg-stone-50 dark:bg-stone-950 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'"
-                    class="rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer"
-                    x-text="preset.label"
-                ></button>
-            </template>
+        <!-- Quick Status Pills & Date Presets -->
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter orders by status">
+                <span class="text-xs font-semibold text-stone-500 dark:text-stone-400 mr-1">Status:</span>
+                <template x-for="pill in statusPills" :key="pill.id">
+                    <button
+                        type="button"
+                        @click="selectStatusFilter(pill.id)"
+                        :data-status-pill="pill.id"
+                        :aria-pressed="(statusFilter === pill.id).toString()"
+                        :class="statusPillClass(pill.id)"
+                        class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                        <span x-text="pill.label"></span>
+                        <span
+                            class="inline-flex items-center justify-center min-w-[1.25rem] px-1.5 py-0.2 rounded-full text-[11px]"
+                            :class="statusFilter === pill.id
+                                ? 'bg-white/20 text-white'
+                                : 'bg-stone-200/80 dark:bg-stone-800 text-stone-700 dark:text-stone-300'"
+                            x-text="statusPillCount(pill.id)"
+                        ></span>
+                    </button>
+                </template>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs font-semibold text-stone-500 dark:text-stone-400 mr-1">Quick Range:</span>
+                <template x-for="preset in datePresets" :key="preset.id">
+                    <button
+                        type="button"
+                        @click="applyDatePreset(preset.id)"
+                        :data-date-preset="preset.id"
+                        :class="activeDatePreset === preset.id
+                            ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-600 dark:border-emerald-600'
+                            : 'bg-stone-50 dark:bg-stone-950 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'"
+                        class="rounded-full border px-3 py-1 text-xs font-semibold transition-colors cursor-pointer"
+                        x-text="preset.label"
+                    ></button>
+                </template>
+            </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-end pt-3 border-t border-stone-100 dark:border-stone-800">
             <div>
                 <label for="filter-date-from" class="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">Date From</label>
                 <input
                     id="filter-date-from"
                     type="date"
                     x-model="dateFrom"
+                    @change="applyFilters()"
                     class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
                 >
             </div>
@@ -265,6 +291,7 @@ $base = $basePath ?? '';
                     id="filter-date-to"
                     type="date"
                     x-model="dateTo"
+                    @change="applyFilters()"
                     class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
                 >
             </div>
@@ -275,6 +302,7 @@ $base = $basePath ?? '';
                     id="filter-order-number"
                     type="text"
                     x-model="orderNumberFilter"
+                    @input="scheduleFilterSearch()"
                     placeholder="e.g. ORD-2026-"
                     class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
                 >
@@ -286,6 +314,7 @@ $base = $basePath ?? '';
                     id="filter-po-number"
                     type="text"
                     x-model="poNumberFilter"
+                    @input="scheduleFilterSearch()"
                     placeholder="e.g. PO-2026-"
                     class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
                 >
@@ -297,6 +326,7 @@ $base = $basePath ?? '';
                     id="filter-product-search"
                     type="text"
                     x-model="productSearchFilter"
+                    @input="scheduleFilterSearch()"
                     placeholder="e.g. Apples, Basil"
                     class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
                 >
@@ -307,9 +337,11 @@ $base = $basePath ?? '';
                 <select
                     id="filter-status"
                     x-model="statusFilter"
+                    @change="applyFilters()"
                     class="w-full rounded-lg border border-stone-300 dark:border-stone-700 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 bg-white dark:bg-stone-950 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
                 >
                     <option value="all">All Statuses</option>
+                    <option value="open">Open (Pending / Received / Processing)</option>
                     <option value="complete_and_declined">Delivered &amp; Declined</option>
                     <option value="pending">Pending</option>
                     <option value="received">Received</option>
@@ -335,6 +367,34 @@ $base = $basePath ?? '';
                     Reset
                 </button>
             </div>
+        </div>
+
+        <!-- Active Filter Chips -->
+        <div
+            x-show="activeFilterChips.length > 0"
+            x-cloak
+            data-active-filter-chips="true"
+            class="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100 dark:border-stone-800"
+        >
+            <span class="text-xs font-medium text-stone-500 dark:text-stone-400">Active filters:</span>
+            <template x-for="chip in activeFilterChips" :key="chip.key">
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 text-xs font-medium text-emerald-900 dark:text-emerald-200">
+                    <span x-text="chip.label"></span>
+                    <button
+                        type="button"
+                        @click="clearFilterChip(chip.key)"
+                        :aria-label="'Remove ' + chip.label"
+                        class="text-emerald-700 dark:text-emerald-400 hover:text-emerald-950 dark:hover:text-emerald-100 font-bold leading-none cursor-pointer"
+                    >&times;</button>
+                </span>
+            </template>
+            <button
+                type="button"
+                @click="resetFilters()"
+                class="text-xs font-semibold text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200 underline cursor-pointer ml-1"
+            >
+                Clear all
+            </button>
         </div>
     </form>
 
@@ -576,14 +636,29 @@ $base = $basePath ?? '';
         </template>
 
         <!-- Pagination Footer -->
-        <template x-if="!loading && pagination.total_pages > 1">
-            <div class="px-4 sm:px-5 py-3 border-t border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-900/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5" data-orders-pagination="true">
-                <div class="text-xs text-stone-600 dark:text-stone-400">
-                    Page <strong class="text-stone-900 dark:text-stone-100" x-text="pagination.page"></strong>
-                    of <strong class="text-stone-900 dark:text-stone-100" x-text="pagination.total_pages"></strong>
-                    (<span x-text="pagination.total"></span> total invoices)
+        <template x-if="!loading && pagination.total > 0">
+            <div class="px-4 sm:px-5 py-3 border-t border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-900/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" data-orders-pagination="true">
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-stone-600 dark:text-stone-400">
+                    <span>
+                        Showing <strong class="text-stone-900 dark:text-stone-100" x-text="pageStartIndex"></strong>&ndash;<strong class="text-stone-900 dark:text-stone-100" x-text="pageEndIndex"></strong>
+                        of <strong class="text-stone-900 dark:text-stone-100" x-text="pagination.total"></strong> invoices
+                    </span>
+                    <div class="inline-flex items-center gap-1.5">
+                        <label for="customer-orders-per-page" class="text-xs text-stone-500 dark:text-stone-400">Rows per page:</label>
+                        <select
+                            id="customer-orders-per-page"
+                            data-orders-per-page="true"
+                            :value="perPage"
+                            @change="setPerPage($event.target.value)"
+                            class="rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-2 py-1 text-xs font-semibold text-stone-800 dark:text-stone-200 outline-none focus:border-emerald-500"
+                        >
+                            <template x-for="size in perPageOptions" :key="size">
+                                <option :value="size" :selected="perPage === size" x-text="size"></option>
+                            </template>
+                        </select>
+                    </div>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center justify-between sm:justify-end gap-1.5" x-show="pagination.total_pages > 1">
                     <button
                         type="button"
                         @click="goToPage(pagination.page - 1)"
@@ -592,6 +667,32 @@ $base = $basePath ?? '';
                     >
                         Previous
                     </button>
+                    <span class="sm:hidden text-xs text-stone-600 dark:text-stone-400 px-2">
+                        Page <strong class="text-stone-900 dark:text-stone-100" x-text="pagination.page"></strong>
+                        / <strong class="text-stone-900 dark:text-stone-100" x-text="pagination.total_pages"></strong>
+                    </span>
+                    <div class="hidden sm:inline-flex items-center gap-1" role="navigation" aria-label="Order history pages">
+                        <template x-for="item in visiblePageItems" :key="item.key">
+                            <span class="inline-flex">
+                                <button
+                                    x-show="item.type === 'page'"
+                                    type="button"
+                                    @click="item.type === 'page' && goToPage(item.page)"
+                                    :aria-current="item.type === 'page' && pagination.page === item.page ? 'page' : false"
+                                    :class="item.type === 'page' && pagination.page === item.page
+                                        ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-600 dark:border-emerald-600'
+                                        : 'bg-white dark:bg-stone-900 text-stone-700 dark:text-stone-200 border-stone-300 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800'"
+                                    class="min-w-[2rem] rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                                    x-text="item.type === 'page' ? item.page : ''"
+                                ></button>
+                                <span
+                                    x-show="item.type === 'ellipsis'"
+                                    class="px-1.5 py-1.5 text-xs text-stone-400 dark:text-stone-500 select-none"
+                                    aria-hidden="true"
+                                >&hellip;</span>
+                            </span>
+                        </template>
+                    </div>
                     <button
                         type="button"
                         @click="goToPage(pagination.page + 1)"

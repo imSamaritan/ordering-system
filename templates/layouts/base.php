@@ -531,40 +531,92 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
                     <span class="font-mono text-emerald-900 dark:text-emerald-400" x-text="formatPrice($store.cart.subtotal)"></span>
                 </div>
 
-                <div x-show="$store.cart.items.length > 0" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                        <label for="order-po-number" class="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">PO / Reference # (optional)</label>
-                        <input
-                            id="order-po-number"
-                            type="text"
-                            maxlength="64"
-                            x-model="poNumber"
-                            placeholder="e.g. PO-2026-0042"
-                            class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-base sm:text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                        >
-                    </div>
-                    <div>
-                        <label for="order-delivery-date" class="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Requested Delivery Date</label>
-                        <input
-                            id="order-delivery-date"
-                            type="date"
-                            :min="minDeliveryDate"
-                            x-model="requestedDeliveryDate"
-                            class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-base sm:text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                        >
-                    </div>
-                </div>
+                <!-- Collapsible Order Reference & Delivery Options -->
+                <div
+                    x-show="$store.cart.items.length > 0"
+                    data-cart-order-options="true"
+                    class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900/70 overflow-hidden"
+                >
+                    <button
+                        type="button"
+                        @click="toggleOrderOptions()"
+                        :aria-expanded="orderOptionsOpen.toString()"
+                        aria-controls="cart-order-options-panel"
+                        data-cart-order-options-toggle="true"
+                        class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 bg-stone-100/80 hover:bg-stone-200/70 dark:bg-stone-900 dark:hover:bg-stone-800/80 text-left transition-colors cursor-pointer"
+                    >
+                        <div class="flex items-center gap-2 min-w-0">
+                            <svg
+                                data-cart-order-options-chevron="true"
+                                class="w-4 h-4 shrink-0 text-emerald-700 dark:text-emerald-400 transition-transform duration-200"
+                                :class="orderOptionsOpen ? 'rotate-0' : '-rotate-90'"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2.25"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                            >
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                            </svg>
+                            <span class="text-xs font-semibold text-stone-800 dark:text-stone-200 truncate">
+                                PO #, Delivery Date &amp; Notes
+                            </span>
+                            <span
+                                x-show="filledOrderOptionsCount > 0"
+                                x-cloak
+                                class="inline-flex items-center rounded-full bg-emerald-100 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:text-emerald-300 shrink-0"
+                                x-text="filledOrderOptionsCount + ' set'"
+                            ></span>
+                        </div>
+                        <span
+                            class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0"
+                            x-text="orderOptionsOpen ? 'Hide' : 'Optional'"
+                        ></span>
+                    </button>
 
-                <div x-show="$store.cart.items.length > 0">
-                    <label for="order-notes" class="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Delivery / Packing Notes (optional)</label>
-                    <textarea
-                        id="order-notes"
-                        rows="2"
-                        maxlength="1000"
-                        x-model="orderNotes"
-                        placeholder="e.g. Deliver before 09:00 at receiving gate"
-                        class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-base sm:text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                    ></textarea>
+                    <div
+                        id="cart-order-options-panel"
+                        x-show="orderOptionsOpen"
+                        x-cloak
+                        data-cart-order-options-panel="true"
+                        class="p-3 space-y-2.5 border-t border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900/40"
+                    >
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label for="order-po-number" class="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">PO / Reference # (optional)</label>
+                                <input
+                                    id="order-po-number"
+                                    type="text"
+                                    maxlength="64"
+                                    x-model="poNumber"
+                                    placeholder="e.g. PO-2026-0042"
+                                    class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-base sm:text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                >
+                            </div>
+                            <div>
+                                <label for="order-delivery-date" class="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Requested Delivery Date</label>
+                                <input
+                                    id="order-delivery-date"
+                                    type="date"
+                                    :min="minDeliveryDate"
+                                    x-model="requestedDeliveryDate"
+                                    class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-base sm:text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                >
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="order-notes" class="block text-xs font-medium text-stone-700 dark:text-stone-300 mb-1">Delivery / Packing Notes (optional)</label>
+                            <textarea
+                                id="order-notes"
+                                rows="2"
+                                maxlength="1000"
+                                x-model="orderNotes"
+                                placeholder="e.g. Deliver before 09:00 at receiving gate"
+                                class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-3 py-2 text-base sm:text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                            ></textarea>
+                        </div>
+                    </div>
                 </div>
 
                 <template x-if="checkoutError">

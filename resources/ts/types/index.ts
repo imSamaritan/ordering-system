@@ -261,6 +261,17 @@ export interface CustomerOrdersSummary {
   in_progress_count: number;
 }
 
+export interface CustomerOrderStatusCounts {
+  all: number;
+  open: number;
+  pending: number;
+  received: number;
+  in_progress: number;
+  delivered: number;
+  declined: number;
+  cancelled: number;
+}
+
 export interface ReorderPreviewItem {
   product_id: number;
   category_id?: number;

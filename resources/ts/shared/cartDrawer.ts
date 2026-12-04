@@ -30,6 +30,7 @@ export interface CartDrawerComponent {
   orderNotes: string;
   poNumber: string;
   requestedDeliveryDate: string;
+  orderOptionsOpen: boolean;
   submittingOrder: boolean;
   checkoutError: string;
   brokenImages: Record<number, boolean>;
@@ -40,6 +41,8 @@ export interface CartDrawerComponent {
   saveTemplateError: string;
   init(): void;
   get minDeliveryDate(): string;
+  get filledOrderOptionsCount(): number;
+  toggleOrderOptions(): void;
   get groupedItems(): CartCategoryGroup[];
   get allSectionsCollapsed(): boolean;
   get allSectionsExpanded(): boolean;
@@ -65,6 +68,7 @@ export function cartDrawer(): CartDrawerComponent {
     orderNotes: '',
     poNumber: '',
     requestedDeliveryDate: '',
+    orderOptionsOpen: false,
     submittingOrder: false,
     checkoutError: '',
     brokenImages: {},
@@ -85,6 +89,24 @@ export function cartDrawer(): CartDrawerComponent {
 
     get minDeliveryDate(): string {
       return getLocalTodayDateString();
+    },
+
+    get filledOrderOptionsCount(): number {
+      let count = 0;
+      if (this.poNumber.trim() !== '') {
+        count += 1;
+      }
+      if (this.requestedDeliveryDate.trim() !== '') {
+        count += 1;
+      }
+      if (this.orderNotes.trim() !== '') {
+        count += 1;
+      }
+      return count;
+    },
+
+    toggleOrderOptions(): void {
+      this.orderOptionsOpen = !this.orderOptionsOpen;
     },
 
     get groupedItems(): CartCategoryGroup[] {
@@ -183,8 +205,10 @@ export function cartDrawer(): CartDrawerComponent {
     clearCart(): void {
       const cart = window.Alpine.store('cart');
       cart.clear();
+      this.orderNotes = '';
       this.poNumber = '';
       this.requestedDeliveryDate = '';
+      this.orderOptionsOpen = false;
       this.collapsedCategories = {};
       this.closeSaveTemplateForm();
     },
@@ -336,6 +360,7 @@ export function cartDrawer(): CartDrawerComponent {
         this.orderNotes = '';
         this.poNumber = '';
         this.requestedDeliveryDate = '';
+        this.orderOptionsOpen = false;
         this.checkoutError = '';
         this.collapsedCategories = {};
         cart.clear();

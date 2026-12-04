@@ -266,6 +266,36 @@ final class CustomerAnalyticsAndCsvTest extends TestCase
         $this->assertSame(2, (int) $page1Body['data']['pagination']['total_pages']);
         $this->assertSame(4, (int) $page1Body['data']['pagination']['total']);
         $this->assertTrue((bool) $page1Body['data']['pagination']['paginated']);
+        $this->assertSame(4, (int) $page1Body['data']['status_counts']['all']);
+        $this->assertSame(1, (int) $page1Body['data']['status_counts']['open']);
+        $this->assertSame(1, (int) $page1Body['data']['status_counts']['delivered']);
+        $this->assertSame(1, (int) $page1Body['data']['status_counts']['declined']);
+        $this->assertSame(1, (int) $page1Body['data']['status_counts']['cancelled']);
+
+        // Status filter status=open returns only open orders while preserving status_counts across all statuses
+        $openOrdersResp = $this->app->handle(
+            $reqFactory->createServerRequest('GET', '/api/v1/customer/orders')
+                ->withQueryParams(['status' => 'open', 'page' => '1', 'per_page' => '10'])
+                ->withCookieParams([$cookieName => $tokenA])
+        );
+        $this->assertSame(200, $openOrdersResp->getStatusCode());
+        $openOrdersBody = json_decode((string) $openOrdersResp->getBody(), true);
+        $this->assertCount(1, $openOrdersBody['data']['orders']);
+        $this->assertSame('pending', $openOrdersBody['data']['orders'][0]['status']);
+        $this->assertSame(4, (int) $openOrdersBody['data']['status_counts']['all']);
+        $this->assertSame(1, (int) $openOrdersBody['data']['status_counts']['open']);
+        $this->assertSame(1, (int) $openOrdersBody['data']['status_counts']['delivered']);
+
+        // CSV export also supports status=open
+        $openCsvResp = $this->app->handle(
+            $reqFactory->createServerRequest('GET', '/api/v1/customer/reports/csv')
+                ->withQueryParams(['status' => 'open', 'detail' => 'summary'])
+                ->withCookieParams([$cookieName => $tokenA])
+        );
+        $this->assertSame(200, $openCsvResp->getStatusCode());
+        $openCsvBody = (string) $openCsvResp->getBody();
+        $this->assertStringContainsString("ORD-AN2-{$suffix}", $openCsvBody);
+        $this->assertStringNotContainsString("ORD-AN1-{$suffix}", $openCsvBody);
 
         // 6. Test GET /api/v1/customer/analytics (6m, 12m, all + tenant isolation)
         $analytics6m = $this->app->handle(

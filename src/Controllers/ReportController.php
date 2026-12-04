@@ -80,7 +80,9 @@ final class ReportController
             $scopeLabel = 'Selected Invoices (' . count($orderIds) . ')';
             $title = 'Customer Selected Invoices Statement';
             if ($statusParam !== '' && $statusParam !== 'all') {
-                if ($statusParam === 'complete_and_declined' || $statusParam === 'delivered_and_declined') {
+                if ($statusParam === 'open') {
+                    $statuses = ['pending', 'received', 'in_progress'];
+                } elseif ($statusParam === 'complete_and_declined' || $statusParam === 'delivered_and_declined') {
                     $statuses = ['delivered', 'declined'];
                 } elseif (in_array($statusParam, self::VALID_STATUSES, true)) {
                     $statuses = [$statusParam];
@@ -92,6 +94,10 @@ final class ReportController
             // Default PDF statement scope per blueprint: Complete (Delivered) & Declined
             $statuses = ['delivered', 'declined'];
             $scopeLabel = 'Complete / Delivered & Declined';
+        } elseif ($statusParam === 'open') {
+            $statuses = ['pending', 'received', 'in_progress'];
+            $scopeLabel = 'Open Orders (Pending, Received & In Progress)';
+            $title = 'Customer Order Statement (Open Orders)';
         } elseif ($statusParam === 'all') {
             $statuses = [];
             $scopeLabel = 'All Order Statuses';
@@ -207,7 +213,9 @@ final class ReportController
 
         $statuses = [];
         if ($statusParam !== '' && $statusParam !== 'all') {
-            if ($statusParam === 'complete_and_declined' || $statusParam === 'delivered_and_declined') {
+            if ($statusParam === 'open') {
+                $statuses = ['pending', 'received', 'in_progress'];
+            } elseif ($statusParam === 'complete_and_declined' || $statusParam === 'delivered_and_declined') {
                 $statuses = ['delivered', 'declined'];
             } elseif (in_array($statusParam, self::VALID_STATUSES, true)) {
                 $statuses = [$statusParam];

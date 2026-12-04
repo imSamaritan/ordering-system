@@ -101,4 +101,28 @@ final class CartCategorySectionsTest extends TestCase
         $this->assertStringContainsString('expandAllCategories', $sharedJs);
         $this->assertStringContainsString('syncProductMetadata', $sharedJs);
     }
+
+    public function testCartDrawerRendersCollapsibleOrderDeliveryOptionsPanel(): void
+    {
+        $layout = file_get_contents($this->root . '/templates/layouts/base.php');
+        $this->assertIsString($layout);
+
+        $this->assertStringContainsString('data-cart-order-options="true"', $layout);
+        $this->assertStringContainsString('data-cart-order-options-toggle="true"', $layout);
+        $this->assertStringContainsString('@click="toggleOrderOptions()"', $layout);
+        $this->assertStringContainsString(':aria-expanded="orderOptionsOpen.toString()"', $layout);
+        $this->assertStringContainsString('aria-controls="cart-order-options-panel"', $layout);
+        $this->assertStringContainsString('id="cart-order-options-panel"', $layout);
+        $this->assertStringContainsString('x-show="orderOptionsOpen"', $layout);
+        $this->assertStringContainsString('filledOrderOptionsCount', $layout);
+        $this->assertStringContainsString('id="order-po-number"', $layout);
+        $this->assertStringContainsString('id="order-delivery-date"', $layout);
+        $this->assertStringContainsString('id="order-notes"', $layout);
+
+        $cartDrawerTs = file_get_contents($this->root . '/resources/ts/shared/cartDrawer.ts');
+        $this->assertIsString($cartDrawerTs);
+        $this->assertStringContainsString('orderOptionsOpen: false,', $cartDrawerTs);
+        $this->assertStringContainsString('toggleOrderOptions(): void', $cartDrawerTs);
+        $this->assertStringContainsString('get filledOrderOptionsCount(): number', $cartDrawerTs);
+    }
 }

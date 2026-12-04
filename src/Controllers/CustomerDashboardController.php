@@ -127,7 +127,9 @@ final class CustomerDashboardController
 
         $statuses = [];
         if ($statusParam !== '' && $statusParam !== 'all') {
-            if ($statusParam === 'complete_and_declined' || $statusParam === 'delivered_and_declined') {
+            if ($statusParam === 'open') {
+                $statuses = ['pending', 'received', 'in_progress'];
+            } elseif ($statusParam === 'complete_and_declined' || $statusParam === 'delivered_and_declined') {
                 $statuses = ['delivered', 'declined'];
             } elseif (in_array($statusParam, self::VALID_STATUSES, true)) {
                 $statuses = [$statusParam];
@@ -140,16 +142,45 @@ final class CustomerDashboardController
             return ResponseHelper::error($response, 'Invalid filter parameters.', 422, $errors);
         }
 
-        $allOrders = $this->orderRepository->findCustomerOrders((int) $authUser['id'], [
+        $baseFilters = [
             'date_from' => $dateFrom !== '' ? $dateFrom : null,
             'date_to' => $dateTo !== '' ? $dateTo : null,
             'order_number' => $orderNumber !== '' ? $orderNumber : null,
             'po_number' => $poNumber !== '' ? $poNumber : null,
             'product_search' => $productSearch !== '' ? $productSearch : null,
-            'statuses' => $statuses,
             'sort_by' => $sortBy,
             'sort_dir' => $sortDir,
-        ]);
+        ];
+
+        $allOrders = $this->orderRepository->findCustomerOrders((int) $authUser['id'], array_merge($baseFilters, [
+            'statuses' => $statuses,
+        ]));
+
+        $ordersForStatusCounts = $statuses === []
+            ? $allOrders
+            : $this->orderRepository->findCustomerOrders((int) $authUser['id'], array_merge($baseFilters, [
+                'statuses' => [],
+            ]));
+
+        $statusCounts = [
+            'all' => count($ordersForStatusCounts),
+            'open' => 0,
+            'pending' => 0,
+            'received' => 0,
+            'in_progress' => 0,
+            'delivered' => 0,
+            'declined' => 0,
+            'cancelled' => 0,
+        ];
+        foreach ($ordersForStatusCounts as $statusOrder) {
+            $st = (string) ($statusOrder['status'] ?? '');
+            if (isset($statusCounts[$st])) {
+                $statusCounts[$st]++;
+            }
+            if (in_array($st, ['pending', 'received', 'in_progress'], true)) {
+                $statusCounts['open']++;
+            }
+        }
 
         $totalSpendCents = 0;
         $deliveredSpendCents = 0;
@@ -240,6 +271,7 @@ final class CustomerDashboardController
                 'received_count' => $receivedCount,
                 'in_progress_count' => $inProgressCount,
             ],
+            'status_counts' => $statusCounts,
             'pagination' => $pagination,
             'filters' => [
                 'date_from' => $dateFrom !== '' ? $dateFrom : null,
