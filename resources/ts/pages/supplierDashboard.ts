@@ -82,6 +82,37 @@ interface ProductDeletePayload {
   deleted_id?: number;
 }
 
+interface ProductImageUploadPayload {
+  message: string;
+  image_path: string;
+  filename: string;
+  mime_type: string;
+  size: number;
+  width: number;
+  height: number;
+}
+
+export const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
+export const ALLOWED_PRODUCT_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
+export function validateProductImageFile(file: Pick<File, 'type' | 'size'>): string | null {
+  if (file.size <= 0) {
+    return 'Selected image file is empty.';
+  }
+  if (file.size > MAX_PRODUCT_IMAGE_BYTES) {
+    return 'Image file size must not exceed 5 MB.';
+  }
+  if (file.type !== '' && !ALLOWED_PRODUCT_IMAGE_TYPES.has(file.type.toLowerCase())) {
+    return 'Unsupported image format. Please choose a PNG, JPG, WebP, or GIF image.';
+  }
+  return null;
+}
+
 interface ProductFormState {
   id: number | null;
   description: string;
@@ -278,6 +309,9 @@ export interface SupplierDashboardComponent {
   productForm: ProductFormState;
   productFormErrors: Record<string, string>;
   savingProduct: boolean;
+  uploadingProductImage: boolean;
+  productImageUploadError: string;
+  productImageDragging: boolean;
   deletingProductId: number | null;
 
   init(): Promise<void>;
@@ -326,6 +360,11 @@ export interface SupplierDashboardComponent {
   openCreateProductModal(): void;
   openEditProductModal(product: Product): void;
   closeProductModal(): void;
+  triggerProductImagePicker(): void;
+  handleProductImageFileChange(event: Event): Promise<void>;
+  handleProductImageDrop(event: DragEvent): Promise<void>;
+  uploadProductImage(file: File): Promise<void>;
+  clearProductImage(): void;
   saveProduct(): Promise<void>;
   toggleProductActive(product: Product): Promise<void>;
   deleteProduct(product: Product): Promise<void>;
@@ -421,6 +460,9 @@ export function supplierDashboardPage(
     productForm: createEmptyProductForm(),
     productFormErrors: {},
     savingProduct: false,
+    uploadingProductImage: false,
+    productImageUploadError: '',
+    productImageDragging: false,
     deletingProductId: null,
 
     async init(): Promise<void> {
@@ -1193,6 +1235,13 @@ export function supplierDashboardPage(
       }
       this.productForm = form;
       this.productFormErrors = {};
+      this.uploadingProductImage = false;
+      this.productImageUploadError = '';
+      this.productImageDragging = false;
+      const input = document.getElementById('prod-image-file') as HTMLInputElement | null;
+      if (input) {
+        input.value = '';
+      }
       this.productModalOpen = true;
     },
 
@@ -1209,16 +1258,121 @@ export function supplierDashboardPage(
         is_active: product.is_active,
       };
       this.productFormErrors = {};
+      this.uploadingProductImage = false;
+      this.productImageUploadError = '';
+      this.productImageDragging = false;
+      const input = document.getElementById('prod-image-file') as HTMLInputElement | null;
+      if (input) {
+        input.value = '';
+      }
       this.productModalOpen = true;
     },
 
     closeProductModal(): void {
       this.productModalOpen = false;
       this.productFormErrors = {};
+      this.uploadingProductImage = false;
+      this.productImageUploadError = '';
+      this.productImageDragging = false;
+      const input = document.getElementById('prod-image-file') as HTMLInputElement | null;
+      if (input) {
+        input.value = '';
+      }
+    },
+
+    triggerProductImagePicker(): void {
+      if (this.uploadingProductImage || this.savingProduct) {
+        return;
+      }
+      const input = document.getElementById('prod-image-file') as HTMLInputElement | null;
+      input?.click();
+    },
+
+    async handleProductImageFileChange(event: Event): Promise<void> {
+      const input = event.target as HTMLInputElement | null;
+      const file = input?.files?.[0] ?? null;
+      if (!file) {
+        return;
+      }
+      await this.uploadProductImage(file);
+      if (input) {
+        input.value = '';
+      }
+    },
+
+    async handleProductImageDrop(event: DragEvent): Promise<void> {
+      this.productImageDragging = false;
+      const file = event.dataTransfer?.files?.[0] ?? null;
+      if (!file) {
+        return;
+      }
+      await this.uploadProductImage(file);
+    },
+
+    async uploadProductImage(file: File): Promise<void> {
+      if (this.uploadingProductImage) {
+        return;
+      }
+
+      this.productImageUploadError = '';
+      if (this.productFormErrors.image_path) {
+        const nextErrors = { ...this.productFormErrors };
+        delete nextErrors.image_path;
+        this.productFormErrors = nextErrors;
+      }
+
+      const validationError = validateProductImageFile(file);
+      if (validationError !== null) {
+        this.productImageUploadError = validationError;
+        window.Alpine.store('toast').push(validationError, 'error');
+        return;
+      }
+
+      this.uploadingProductImage = true;
+      const toast = window.Alpine.store('toast');
+
+      try {
+        const formData = new FormData();
+        formData.append('image', file);
+        const descriptionHint = this.productForm.description.trim();
+        if (descriptionHint !== '') {
+          formData.append('description', descriptionHint);
+        }
+
+        const res = await apiRequest<ProductImageUploadPayload>('/supplier/products/image', {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (!res.success || !res.data?.image_path) {
+          const message = res.errors?.image ?? res.message ?? 'Could not upload product image.';
+          this.productImageUploadError = message;
+          toast.push(message, 'error');
+          return;
+        }
+
+        this.productForm.image_path = res.data.image_path;
+        this.productImageUploadError = '';
+        toast.push(res.data.message ?? 'Product image uploaded.', 'success');
+      } catch {
+        this.productImageUploadError = 'Network error while uploading product image.';
+        toast.push(this.productImageUploadError, 'error');
+      } finally {
+        this.uploadingProductImage = false;
+      }
+    },
+
+    clearProductImage(): void {
+      this.productForm.image_path = '';
+      this.productImageUploadError = '';
+      const input = document.getElementById('prod-image-file') as HTMLInputElement | null;
+      if (input) {
+        input.value = '';
+      }
     },
 
     async saveProduct(): Promise<void> {
-      if (this.savingProduct) {
+      if (this.savingProduct || this.uploadingProductImage) {
         return;
       }
 

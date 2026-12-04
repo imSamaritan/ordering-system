@@ -1239,30 +1239,110 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label for="prod-sku" class="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">SKU (auto-generated if blank)</label>
-                        <input
-                            id="prod-sku"
-                            type="text"
-                            x-model="productForm.sku"
-                            placeholder="e.g. MUSH-OYSTER-01"
-                            class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm font-mono text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
-                        >
-                        <p x-show="productFormErrors.sku" x-text="productFormErrors.sku" class="text-xs text-red-600 dark:text-red-400 mt-1"></p>
+                <div>
+                    <label for="prod-sku" class="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">SKU (auto-generated if blank)</label>
+                    <input
+                        id="prod-sku"
+                        type="text"
+                        x-model="productForm.sku"
+                        placeholder="e.g. MUSH-OYSTER-01"
+                        class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm font-mono text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
+                    >
+                    <p x-show="productFormErrors.sku" x-text="productFormErrors.sku" class="text-xs text-red-600 dark:text-red-400 mt-1"></p>
+                </div>
+
+                <div>
+                    <label for="prod-image-file" class="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1.5">Product Image (optional)</label>
+                    <input
+                        id="prod-image-file"
+                        x-ref="productImageInput"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        @change="handleProductImageFileChange($event)"
+                        class="sr-only"
+                    >
+
+                    <div
+                        @dragover.prevent="productImageDragging = true"
+                        @dragleave.prevent="productImageDragging = false"
+                        @drop.prevent="handleProductImageDrop($event)"
+                        class="rounded-xl border border-dashed p-3.5 transition-colors"
+                        :class="productImageDragging
+                            ? 'border-emerald-500 bg-emerald-50/80 dark:border-emerald-500 dark:bg-emerald-950/40 ring-2 ring-emerald-500/20'
+                            : 'border-stone-300 dark:border-stone-700 bg-stone-50/70 dark:bg-stone-950/60'"
+                    >
+                        <div class="flex flex-col sm:flex-row sm:items-center gap-3.5">
+                            <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-700 overflow-hidden shrink-0 flex items-center justify-center shadow-2xs">
+                                <template x-if="productForm.image_path">
+                                    <img
+                                        :src="productImageUrl(productForm.image_path)"
+                                        :alt="productForm.description || 'Uploaded product image preview'"
+                                        class="w-full h-full object-cover"
+                                    >
+                                </template>
+                                <template x-if="!productForm.image_path">
+                                    <svg class="w-7 h-7 text-stone-400 dark:text-stone-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                                        <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+                                        <circle cx="8.5" cy="9.5" r="1.5"></circle>
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 15.5l-4.5-4.5-4.5 4.5-2.5-2.5L4 18.5"></path>
+                                    </svg>
+                                </template>
+                            </div>
+
+                            <div class="flex-1 min-w-0 space-y-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        :disabled="uploadingProductImage || savingProduct"
+                                        @click="triggerProductImagePicker()"
+                                        data-product-image-upload-btn="true"
+                                        class="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/70 dark:hover:bg-emerald-900/70 text-emerald-900 dark:text-emerald-200 px-3.5 py-2 text-xs font-semibold shadow-2xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        <template x-if="uploadingProductImage">
+                                            <svg class="w-3.5 h-3.5 animate-spin text-emerald-700 dark:text-emerald-300" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                                <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                                            </svg>
+                                        </template>
+                                        <template x-if="!uploadingProductImage">
+                                            <svg class="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16.5v1.75A1.75 1.75 0 005.75 20h12.5A1.75 1.75 0 0020 18.25V16.5"></path>
+                                            </svg>
+                                        </template>
+                                        <span x-text="uploadingProductImage ? 'Uploading image...' : (productForm.image_path ? 'Replace Image' : 'Upload Image')"></span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        x-show="productForm.image_path !== '' && !uploadingProductImage"
+                                        @click="clearProductImage()"
+                                        class="inline-flex items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-red-50 dark:hover:bg-red-950/50 hover:border-red-200 dark:hover:border-red-800 text-stone-600 dark:text-stone-300 hover:text-red-700 dark:hover:text-red-300 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                                    >
+                                        Remove
+                                    </button>
+                                </div>
+
+                                <p class="text-[11px] text-stone-500 dark:text-stone-400">
+                                    PNG, JPG, WebP, or GIF up to 5 MB. Drag &amp; drop or click to upload.
+                                </p>
+
+                                <template x-if="productForm.image_path !== ''">
+                                    <div class="inline-flex items-center gap-1.5 max-w-full rounded-md border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/80 dark:bg-emerald-950/50 px-2.5 py-1 text-[11px] text-emerald-800 dark:text-emerald-300">
+                                        <svg class="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                                            <path fill-rule="evenodd" d="M16.704 5.29a1 1 0 010 1.42l-7.25 7.25a1 1 0 01-1.414 0l-3.25-3.25a1 1 0 011.414-1.42l2.543 2.544 6.543-6.544a1 1 0 011.414 0z" clip-rule="evenodd"></path>
+                                        </svg>
+                                        <span class="font-mono truncate" x-text="productForm.image_path" :title="productForm.image_path"></span>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
                     </div>
 
-                    <div>
-                        <label for="prod-image" class="block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1">Image Path (optional)</label>
-                        <input
-                            id="prod-image"
-                            type="text"
-                            x-model="productForm.image_path"
-                            placeholder="assets/images/products/..."
-                            class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
-                        >
-                        <p x-show="productFormErrors.image_path" x-text="productFormErrors.image_path" class="text-xs text-red-600 dark:text-red-400 mt-1"></p>
-                    </div>
+                    <p
+                        x-show="productImageUploadError !== '' || Boolean(productFormErrors.image_path)"
+                        x-text="productImageUploadError || productFormErrors.image_path"
+                        class="text-xs text-red-600 dark:text-red-400 mt-1"
+                    ></p>
                 </div>
 
                 <label class="inline-flex items-center gap-2 text-sm text-stone-700 dark:text-stone-300 cursor-pointer">
@@ -1284,7 +1364,7 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                     </button>
                     <button
                         type="submit"
-                        :disabled="savingProduct"
+                        :disabled="savingProduct || uploadingProductImage"
                         class="w-full sm:w-auto rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-5 py-2.5 sm:py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                         x-text="savingProduct ? 'Saving...' : (productForm.id ? 'Update Product' : 'Create Product')"
                     ></button>

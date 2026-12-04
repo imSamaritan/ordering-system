@@ -13,6 +13,7 @@ use Slim\App;
 use Slim\Factory\AppFactory;
 use Slim\Psr7\Factory\ServerRequestFactory;
 use Slim\Psr7\Factory\StreamFactory;
+use Slim\Psr7\UploadedFile;
 
 final class SupplierDashboardAndCrudTest extends TestCase
 {
@@ -24,6 +25,8 @@ final class SupplierDashboardAndCrudTest extends TestCase
     private array $createdOrderIds = [];
     /** @var list<int> */
     private array $createdProductIds = [];
+    /** @var list<string> */
+    private array $createdImageFiles = [];
 
     protected function setUp(): void
     {
@@ -54,6 +57,11 @@ final class SupplierDashboardAndCrudTest extends TestCase
         }
         if ($this->buyerId !== null) {
             $this->db->query('DELETE FROM users WHERE id = %i', $this->buyerId);
+        }
+        foreach ($this->createdImageFiles as $filePath) {
+            if (is_file($filePath)) {
+                @unlink($filePath);
+            }
         }
     }
 
@@ -361,5 +369,104 @@ final class SupplierDashboardAndCrudTest extends TestCase
 
         $stockAfterDecline = (float) $this->db->query('SELECT stock_quantity FROM products WHERE id = %i', $productAId)->fetchSingle();
         $this->assertSame(28.0, $stockAfterDecline);
+    }
+
+    public function testSupplierProductImageUploadAndAttachOnCreate(): void
+    {
+        $reqFactory = new ServerRequestFactory();
+        $streamFactory = new StreamFactory();
+        $cookieName = $this->authService->getCookieName();
+
+        // 1. Unauthenticated upload rejected
+        $unauthRes = $this->app->handle($reqFactory->createServerRequest('POST', '/api/v1/supplier/products/image'));
+        $this->assertSame(401, $unauthRes->getStatusCode());
+
+        // 2. Authenticate as seeded supplier
+        $supplier = $this->db->query('SELECT * FROM users WHERE role = %s LIMIT 1', 'supplier')->fetch();
+        $this->assertNotNull($supplier);
+        $supplierToken = $this->authService->issueToken([
+            'id' => (int) $supplier['id'],
+            'role' => 'supplier',
+            'email' => (string) $supplier['email'],
+        ]);
+
+        // 3. Missing file rejected (422)
+        $missingRes = $this->app->handle(
+            $reqFactory->createServerRequest('POST', '/api/v1/supplier/products/image')
+                ->withCookieParams([$cookieName => $supplierToken])
+        );
+        $this->assertSame(422, $missingRes->getStatusCode());
+
+        // 4. Invalid non-image rejected (422)
+        $badStream = $streamFactory->createStream('not-a-valid-image');
+        $badFile = new UploadedFile($badStream, 'bad.png', 'image/png', 17, UPLOAD_ERR_OK);
+        $invalidRes = $this->app->handle(
+            $reqFactory->createServerRequest('POST', '/api/v1/supplier/products/image')
+                ->withCookieParams([$cookieName => $supplierToken])
+                ->withUploadedFiles(['image' => $badFile])
+        );
+        $this->assertSame(422, $invalidRes->getStatusCode());
+
+        // 5. Valid PNG upload succeeds (201) and writes to public/assets/images/products/
+        $pngBytes = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+            true
+        );
+        $this->assertIsString($pngBytes);
+
+        $suffix = bin2hex(random_bytes(4));
+        $validFile = new UploadedFile(
+            $streamFactory->createStream($pngBytes),
+            'oyster.png',
+            'image/png',
+            strlen($pngBytes),
+            UPLOAD_ERR_OK
+        );
+
+        $uploadRes = $this->app->handle(
+            $reqFactory->createServerRequest('POST', '/api/v1/supplier/products/image')
+                ->withCookieParams([$cookieName => $supplierToken])
+                ->withParsedBody(['description' => "Test Oyster {$suffix}"])
+                ->withUploadedFiles(['image' => $validFile])
+        );
+        $this->assertSame(201, $uploadRes->getStatusCode());
+        $uploadBody = json_decode((string) $uploadRes->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($uploadBody['success']);
+        $capturedPath = (string) $uploadBody['data']['image_path'];
+        $this->assertStringStartsWith('assets/images/products/test-oyster-', $capturedPath);
+        $this->assertStringEndsWith('.png', $capturedPath);
+
+        $fullDiskPath = dirname(__DIR__, 2) . '/public/' . $capturedPath;
+        $this->createdImageFiles[] = $fullDiskPath;
+        $this->assertFileExists($fullDiskPath);
+
+        // 6. Create product with captured image_path and verify it is persisted
+        $listProdRes = $this->app->handle(
+            $reqFactory->createServerRequest('GET', '/api/v1/supplier/products')
+                ->withCookieParams([$cookieName => $supplierToken])
+        );
+        $listProdBody = json_decode((string) $listProdRes->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $categoryId = (int) $listProdBody['data']['categories'][0]['id'];
+        $unitId = (int) $listProdBody['data']['units'][0]['id'];
+
+        $createRes = $this->app->handle(
+            $reqFactory->createServerRequest('POST', '/api/v1/supplier/products')
+                ->withHeader('Content-Type', 'application/json')
+                ->withCookieParams([$cookieName => $supplierToken])
+                ->withBody($streamFactory->createStream(json_encode([
+                    'description' => "Test Uploaded Image Product {$suffix}",
+                    'category_id' => $categoryId,
+                    'unit_id' => $unitId,
+                    'unit_price' => 45.00,
+                    'stock_quantity' => 12,
+                    'image_path' => $capturedPath,
+                    'is_active' => true,
+                ], JSON_THROW_ON_ERROR)))
+        );
+        $this->assertSame(201, $createRes->getStatusCode());
+        $createBody = json_decode((string) $createRes->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $productId = (int) $createBody['data']['product']['id'];
+        $this->createdProductIds[] = $productId;
+        $this->assertSame($capturedPath, $createBody['data']['product']['image_path']);
     }
 }

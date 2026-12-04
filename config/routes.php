@@ -188,6 +188,7 @@ return static function (App $app): void {
 
             $supplier->get('/products', [SupplierDashboardController::class, 'products']);
             $supplier->post('/products', [SupplierDashboardController::class, 'createProduct']);
+            $supplier->post('/products/image', [SupplierDashboardController::class, 'uploadProductImage']);
             $supplier->patch('/products/{id:[0-9]+}', [SupplierDashboardController::class, 'updateProduct']);
             $supplier->delete('/products/{id:[0-9]+}', [SupplierDashboardController::class, 'deleteProduct']);
         })

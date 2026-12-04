@@ -8,9 +8,11 @@ use App\Repositories\OrderRepository;
 use App\Repositories\UserRepository;
 use App\Services\InventoryService;
 use App\Services\OrderService;
+use App\Services\ProductImageUploadService;
 use App\Support\ResponseHelper;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
+use Psr\Http\Message\UploadedFileInterface;
 use Slim\Views\PhpRenderer;
 
 final class SupplierDashboardController
@@ -64,6 +66,7 @@ final class SupplierDashboardController
         private readonly OrderRepository $orderRepository,
         private readonly OrderService $orderService,
         private readonly InventoryService $inventoryService,
+        private readonly ProductImageUploadService $productImageUploadService,
         private readonly PhpRenderer $view
     ) {
     }
@@ -643,6 +646,51 @@ final class SupplierDashboardController
         return ResponseHelper::json($response, [
             'message' => $result['message'],
             'product' => $result['product'],
+        ], $result['status']);
+    }
+
+    public function uploadProductImage(Request $request, Response $response): Response
+    {
+        $uploadedFiles = $request->getUploadedFiles();
+        $imageFile = $uploadedFiles['image'] ?? null;
+
+        if (!$imageFile instanceof UploadedFileInterface) {
+            return ResponseHelper::error(
+                $response,
+                'Please select an image file to upload.',
+                422,
+                ['image' => 'Please select an image file to upload.']
+            );
+        }
+
+        $parsedBody = $request->getParsedBody();
+        $nameHint = null;
+        if (is_array($parsedBody)) {
+            $rawHint = $parsedBody['name'] ?? $parsedBody['description'] ?? null;
+            if (is_string($rawHint) && trim($rawHint) !== '') {
+                $nameHint = trim($rawHint);
+            }
+        }
+
+        $result = $this->productImageUploadService->upload($imageFile, $nameHint);
+
+        if (!$result['ok']) {
+            return ResponseHelper::error(
+                $response,
+                $result['message'],
+                $result['status'],
+                $result['errors'] ?? []
+            );
+        }
+
+        return ResponseHelper::json($response, [
+            'message' => $result['message'],
+            'image_path' => $result['image_path'] ?? '',
+            'filename' => $result['filename'] ?? '',
+            'mime_type' => $result['mime_type'] ?? '',
+            'size' => $result['size'] ?? 0,
+            'width' => $result['width'] ?? 0,
+            'height' => $result['height'] ?? 0,
         ], $result['status']);
     }
 

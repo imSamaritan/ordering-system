@@ -25,6 +25,7 @@ use App\Services\InventoryService;
 use App\Services\OrderService;
 use App\Services\PasswordResetService;
 use App\Services\PdfReportService;
+use App\Services\ProductImageUploadService;
 use App\Services\VerificationService;
 use App\Support\Timezone;
 use App\Support\ViewRenderer;
@@ -393,11 +394,17 @@ return [
         $c->get(ProductRepository::class)
     ),
 
+    ProductImageUploadService::class => static fn (): ProductImageUploadService => new ProductImageUploadService(
+        dirname(__DIR__) . '/public/assets/images/products',
+        'assets/images/products'
+    ),
+
     SupplierDashboardController::class => static fn (ContainerInterface $c): SupplierDashboardController => new SupplierDashboardController(
         $c->get(UserRepository::class),
         $c->get(OrderRepository::class),
         $c->get(OrderService::class),
         $c->get(InventoryService::class),
+        $c->get(ProductImageUploadService::class),
         $c->get(PhpRenderer::class)
     ),
 
