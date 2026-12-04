@@ -60,4 +60,23 @@ return [
     'supplier' => [
         'email' => trim((string) $env('SUPPLIER_EMAIL', 'no-reply@asamaritan-order-management-sys.co.za')),
     ],
+    'logging' => [
+        'path' => (string) $env('LOG_PATH', dirname(__DIR__) . '/storage/logs/app.log'),
+        'max_files' => max(1, (int) $env('LOG_MAX_FILES', 14)),
+        'level' => strtolower(trim((string) $env('LOG_LEVEL', ''))),
+    ],
+    'rate_limit' => [
+        'enabled' => filter_var($env('RATE_LIMIT_ENABLED', 'true'), FILTER_VALIDATE_BOOLEAN),
+        'storage' => strtolower(trim((string) $env('RATE_LIMIT_STORAGE', ''))),
+        'cache_dir' => (string) $env('RATE_LIMIT_CACHE_DIR', dirname(__DIR__) . '/storage/cache/rate_limits'),
+        'trust_proxy_headers' => filter_var($env('RATE_LIMIT_TRUST_PROXY', 'false'), FILTER_VALIDATE_BOOLEAN),
+        'login_limit' => max(1, (int) $env('RATE_LIMIT_LOGIN_MAX', 10)),
+        'login_interval' => (string) $env('RATE_LIMIT_LOGIN_INTERVAL', '1 minute'),
+        'register_limit' => max(1, (int) $env('RATE_LIMIT_REGISTER_MAX', 5)),
+        'register_interval' => (string) $env('RATE_LIMIT_REGISTER_INTERVAL', '15 minutes'),
+        'password_reset_limit' => max(1, (int) $env('RATE_LIMIT_PASSWORD_RESET_MAX', 5)),
+        'password_reset_interval' => (string) $env('RATE_LIMIT_PASSWORD_RESET_INTERVAL', '15 minutes'),
+        'resend_verification_limit' => max(1, (int) $env('RATE_LIMIT_RESEND_VERIFICATION_MAX', 5)),
+        'resend_verification_interval' => (string) $env('RATE_LIMIT_RESEND_VERIFICATION_INTERVAL', '15 minutes'),
+    ],
 ];

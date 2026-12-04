@@ -88,12 +88,16 @@ return static function (App $app): void {
 
         // Public Auth API endpoints
         $group->get('/auth/session', [AuthController::class, 'session']);
-        $group->post('/auth/register', [AuthController::class, 'register']);
+        $group->post('/auth/register', [AuthController::class, 'register'])
+            ->add('rate_limit.register');
         $group->get('/auth/verify-email', [AuthController::class, 'verifyEmailApi']);
-        $group->post('/auth/resend-verification', [AuthController::class, 'resendVerification']);
-        $group->post('/auth/login', [AuthController::class, 'login']);
+        $group->post('/auth/resend-verification', [AuthController::class, 'resendVerification'])
+            ->add('rate_limit.resend_verification');
+        $group->post('/auth/login', [AuthController::class, 'login'])
+            ->add('rate_limit.login');
         $group->post('/auth/logout', [AuthController::class, 'logout']);
-        $group->post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
+        $group->post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])
+            ->add('rate_limit.password_reset');
         $group->post('/auth/reset-password', [AuthController::class, 'resetPassword']);
 
         // Authenticated Auth API endpoints

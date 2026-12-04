@@ -11,6 +11,7 @@ use App\Controllers\OrderTemplateController;
 use App\Controllers\ReportController;
 use App\Controllers\SupplierDashboardController;
 use App\Middleware\JwtCookieAuthMiddleware;
+use App\Middleware\RateLimitMiddleware;
 use App\Repositories\EmailLogRepository;
 use App\Repositories\EmailVerificationRepository;
 use App\Repositories\OrderRepository;
@@ -28,8 +29,17 @@ use App\Services\VerificationService;
 use App\Support\Timezone;
 use App\Support\ViewRenderer;
 use Dibi\Connection;
+use Monolog\Handler\RotatingFileHandler;
+use Monolog\Level;
+use Monolog\Logger;
 use Psr\Container\ContainerInterface;
+use Psr\Log\LoggerInterface;
 use Slim\Views\PhpRenderer;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\CacheStorage;
+use Symfony\Component\RateLimiter\Storage\StorageInterface;
 
 return [
     'settings' => static function (): array {
@@ -40,6 +50,148 @@ return [
         Timezone::apply(is_string($app['timezone'] ?? null) ? $app['timezone'] : Timezone::DEFAULT_TIMEZONE);
 
         return $settings;
+    },
+
+    LoggerInterface::class => static function (ContainerInterface $container): LoggerInterface {
+        /** @var array<string, mixed> $settings */
+        $settings = $container->get('settings');
+        /** @var array<string, mixed> $app */
+        $app = is_array($settings['app'] ?? null) ? $settings['app'] : [];
+        /** @var array<string, mixed> $logging */
+        $logging = is_array($settings['logging'] ?? null) ? $settings['logging'] : [];
+
+        $debug = (bool) ($app['debug'] ?? false);
+        $timezone = Timezone::resolve(is_string($app['timezone'] ?? null) ? $app['timezone'] : Timezone::DEFAULT_TIMEZONE);
+        $logPath = is_string($logging['path'] ?? null) && $logging['path'] !== ''
+            ? $logging['path']
+            : dirname(__DIR__) . '/storage/logs/app.log';
+        $maxFiles = max(1, (int) ($logging['max_files'] ?? 14));
+        $configuredLevel = is_string($logging['level'] ?? null) ? trim($logging['level']) : '';
+
+        $level = $debug ? Level::Debug : Level::Warning;
+        if ($configuredLevel !== '') {
+            try {
+                $level = Level::fromName($configuredLevel);
+            } catch (ValueError) {
+                // Keep default level if LOG_LEVEL is invalid.
+            }
+        }
+
+        $logger = new Logger('ordering-system', [], [], new DateTimeZone($timezone));
+        $logger->pushHandler(new RotatingFileHandler($logPath, $maxFiles, $level));
+
+        return $logger;
+    },
+
+    StorageInterface::class => static function (ContainerInterface $container): StorageInterface {
+        /** @var array<string, mixed> $settings */
+        $settings = $container->get('settings');
+        /** @var array<string, mixed> $app */
+        $app = is_array($settings['app'] ?? null) ? $settings['app'] : [];
+        /** @var array<string, mixed> $rateLimit */
+        $rateLimit = is_array($settings['rate_limit'] ?? null) ? $settings['rate_limit'] : [];
+
+        $configuredStorage = is_string($rateLimit['storage'] ?? null) ? strtolower(trim($rateLimit['storage'])) : '';
+        $isTesting = defined('PHPUNIT_COMPOSER_INSTALL')
+            || (($app['env'] ?? '') === 'testing');
+
+        if ($configuredStorage === 'array' || ($configuredStorage === '' && $isTesting)) {
+            return new CacheStorage(new ArrayAdapter());
+        }
+
+        $cacheDir = is_string($rateLimit['cache_dir'] ?? null) && $rateLimit['cache_dir'] !== ''
+            ? $rateLimit['cache_dir']
+            : dirname(__DIR__) . '/storage/cache/rate_limits';
+
+        return new CacheStorage(new FilesystemAdapter('rate_limit', 0, $cacheDir));
+    },
+
+    'rate_limit.login' => static function (ContainerInterface $container): RateLimitMiddleware {
+        /** @var array<string, mixed> $settings */
+        $settings = $container->get('settings');
+        /** @var array<string, mixed> $rl */
+        $rl = is_array($settings['rate_limit'] ?? null) ? $settings['rate_limit'] : [];
+
+        $factory = new RateLimiterFactory([
+            'id' => 'auth_login',
+            'policy' => 'fixed_window',
+            'limit' => max(1, (int) ($rl['login_limit'] ?? 10)),
+            'interval' => is_string($rl['login_interval'] ?? null) ? $rl['login_interval'] : '1 minute',
+        ], $container->get(StorageInterface::class));
+
+        return new RateLimitMiddleware(
+            $factory,
+            'auth_login',
+            (bool) ($rl['enabled'] ?? true),
+            (bool) ($rl['trust_proxy_headers'] ?? false),
+            $container->get(LoggerInterface::class)
+        );
+    },
+
+    'rate_limit.register' => static function (ContainerInterface $container): RateLimitMiddleware {
+        /** @var array<string, mixed> $settings */
+        $settings = $container->get('settings');
+        /** @var array<string, mixed> $rl */
+        $rl = is_array($settings['rate_limit'] ?? null) ? $settings['rate_limit'] : [];
+
+        $factory = new RateLimiterFactory([
+            'id' => 'auth_register',
+            'policy' => 'fixed_window',
+            'limit' => max(1, (int) ($rl['register_limit'] ?? 5)),
+            'interval' => is_string($rl['register_interval'] ?? null) ? $rl['register_interval'] : '15 minutes',
+        ], $container->get(StorageInterface::class));
+
+        return new RateLimitMiddleware(
+            $factory,
+            'auth_register',
+            (bool) ($rl['enabled'] ?? true),
+            (bool) ($rl['trust_proxy_headers'] ?? false),
+            $container->get(LoggerInterface::class)
+        );
+    },
+
+    'rate_limit.password_reset' => static function (ContainerInterface $container): RateLimitMiddleware {
+        /** @var array<string, mixed> $settings */
+        $settings = $container->get('settings');
+        /** @var array<string, mixed> $rl */
+        $rl = is_array($settings['rate_limit'] ?? null) ? $settings['rate_limit'] : [];
+
+        $factory = new RateLimiterFactory([
+            'id' => 'auth_password_reset',
+            'policy' => 'fixed_window',
+            'limit' => max(1, (int) ($rl['password_reset_limit'] ?? 5)),
+            'interval' => is_string($rl['password_reset_interval'] ?? null) ? $rl['password_reset_interval'] : '15 minutes',
+        ], $container->get(StorageInterface::class));
+
+        return new RateLimitMiddleware(
+            $factory,
+            'auth_password_reset',
+            (bool) ($rl['enabled'] ?? true),
+            (bool) ($rl['trust_proxy_headers'] ?? false),
+            $container->get(LoggerInterface::class)
+        );
+    },
+
+    'rate_limit.resend_verification' => static function (ContainerInterface $container): RateLimitMiddleware {
+        /** @var array<string, mixed> $settings */
+        $settings = $container->get('settings');
+        /** @var array<string, mixed> $rl */
+        $rl = is_array($settings['rate_limit'] ?? null) ? $settings['rate_limit'] : [];
+
+        $factory = new RateLimiterFactory([
+            'id' => 'auth_resend_verification',
+            'policy' => 'fixed_window',
+            'limit' => max(1, (int) ($rl['resend_verification_limit'] ?? 5)),
+            'interval' => is_string($rl['resend_verification_interval'] ?? null) ? $rl['resend_verification_interval'] : '15 minutes',
+        ], $container->get(StorageInterface::class));
+
+        return new RateLimitMiddleware(
+            $factory,
+            'auth_resend_verification',
+            (bool) ($rl['enabled'] ?? true),
+            (bool) ($rl['trust_proxy_headers'] ?? false),
+            $container->get(LoggerInterface::class)
+        );
     },
 
     Connection::class => static function (ContainerInterface $container): Connection {

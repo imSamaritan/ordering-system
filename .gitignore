@@ -14,3 +14,6 @@ Thumbs.db
 /.idea/
 /.vscode/
 /dist/
+/storage/logs/*.log
+/storage/cache/*
+!/storage/cache/.gitkeep
