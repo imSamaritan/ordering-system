@@ -54,4 +54,29 @@ final class OrderLifecycleAndInventoryHelperTest extends TestCase
         $this->assertNull(InventoryService::parseNonNegativeDecimal('abc'));
         $this->assertNull(InventoryService::parseNonNegativeDecimal(null));
     }
+
+    public function testBulkOrderLimitAndRetryableLockExceptionDetection(): void
+    {
+        $this->assertSame(15, OrderService::MAX_BULK_ORDERS);
+        $this->assertSame(3, OrderService::MAX_DEADLOCK_RETRIES);
+
+        $this->assertTrue(OrderService::isRetryableLockException(new \RuntimeException('MySQL error', 1213)));
+        $this->assertTrue(OrderService::isRetryableLockException(new \RuntimeException('MySQL error', 1205)));
+        $this->assertTrue(OrderService::isRetryableLockException(
+            new \RuntimeException('SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock')
+        ));
+        $this->assertTrue(OrderService::isRetryableLockException(
+            new \RuntimeException('Lock wait timeout exceeded; try restarting transaction')
+        ));
+
+        $wrapped = new \RuntimeException(
+            'Transaction failed',
+            0,
+            new \RuntimeException('Deadlock found when trying to get lock', 1213)
+        );
+        $this->assertTrue(OrderService::isRetryableLockException($wrapped));
+
+        $this->assertFalse(OrderService::isRetryableLockException(new \RuntimeException('Duplicate entry', 1062)));
+        $this->assertFalse(OrderService::isRetryableLockException(new \InvalidArgumentException('Invalid quantity')));
+    }
 }

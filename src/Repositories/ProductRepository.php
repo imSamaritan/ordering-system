@@ -149,9 +149,12 @@ final class ProductRepository
      */
     public function findByIdsForUpdate(array $productIds): array
     {
-        if ($productIds === []) {
+        $uniqueIds = array_values(array_unique(array_map('intval', $productIds)));
+        if ($uniqueIds === []) {
             return [];
         }
+
+        sort($uniqueIds, SORT_NUMERIC);
 
         $rows = $this->db->query(
             'SELECT
@@ -174,8 +177,9 @@ final class ProductRepository
              INNER JOIN categories c ON c.id = p.category_id
              INNER JOIN units u ON u.id = p.unit_id
              WHERE p.id IN %in
+             ORDER BY p.id ASC
              FOR UPDATE',
-            $productIds
+            $uniqueIds
         )->fetchAll();
 
         $map = [];

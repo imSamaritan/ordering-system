@@ -16,6 +16,11 @@ Options -Indexes
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-Frame-Options "SAMEORIGIN"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header append Vary Accept env=WEBP_SERVED
+</IfModule>
+
+<IfModule mod_mime.c>
+    AddType image/webp .webp
 </IfModule>
 
 # Browser caching for static assets
@@ -42,6 +47,12 @@ Options -Indexes
     # RewriteCond %{HTTPS} !=on
     # RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
     # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # Serve pre-generated WebP sibling transparently when browser supports image/webp
+    RewriteCond %{HTTP_ACCEPT} image/webp
+    RewriteCond %{REQUEST_FILENAME} ^(.+)\.png$ [NC]
+    RewriteCond %1.webp -f
+    RewriteRule ^(.+)\.png$ $1.webp [T=image/webp,E=WEBP_SERVED:1,L]
 
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d

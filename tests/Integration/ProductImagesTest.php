@@ -30,13 +30,15 @@ final class ProductImagesTest extends TestCase
         ]);
     }
 
-    public function testAllNinetyEightCatalogProductsHaveValidPngImagesOnDisk(): void
+    public function testAllNinetyEightCatalogProductsHaveOptimizedPngAndWebpImagesOnDisk(): void
     {
         $products = $this->db->query('SELECT slug, image_path FROM products ORDER BY id')->fetchAll();
         $this->assertCount(98, $products, 'Expected exactly 98 seeded products.');
 
         $missing = [];
         $invalid = [];
+        $missingWebp = [];
+        $invalidWebp = [];
 
         foreach ($products as $product) {
             $slug = (string) $product->slug;
@@ -46,18 +48,35 @@ final class ProductImagesTest extends TestCase
             $this->assertSame($expectedRel, $imagePath, "Product '{$slug}' has unexpected image_path.");
 
             $fullPath = $this->publicDir . '/' . $imagePath;
-            if (!is_file($fullPath) || filesize($fullPath) < 4096) {
+            if (!is_file($fullPath) || filesize($fullPath) < 2048) {
                 $missing[] = $slug;
                 continue;
             }
 
             $info = @getimagesize($fullPath);
-            if ($info === false || $info[2] !== IMAGETYPE_PNG || $info[0] !== 512 || $info[1] !== 512) {
+            if ($info === false || $info[2] !== IMAGETYPE_PNG || $info[0] !== 360 || $info[1] !== 360) {
                 $invalid[] = $slug;
+            }
+
+            $webpPath = $this->publicDir . "/assets/images/products/{$slug}.webp";
+            if (!is_file($webpPath) || filesize($webpPath) < 1024) {
+                $missingWebp[] = $slug;
+                continue;
+            }
+
+            $webpInfo = @getimagesize($webpPath);
+            if ($webpInfo === false || $webpInfo[2] !== IMAGETYPE_WEBP || $webpInfo[0] !== 360 || $webpInfo[1] !== 360) {
+                $invalidWebp[] = $slug;
             }
         }
 
-        $this->assertSame([], $missing, 'Missing or empty product image files: ' . implode(', ', $missing));
-        $this->assertSame([], $invalid, 'Invalid or non-512x512 PNG files: ' . implode(', ', $invalid));
+        $this->assertSame([], $missing, 'Missing or empty product PNG image files: ' . implode(', ', $missing));
+        $this->assertSame([], $invalid, 'Invalid or non-360x360 PNG files: ' . implode(', ', $invalid));
+        $this->assertSame([], $missingWebp, 'Missing or empty product WebP sibling files: ' . implode(', ', $missingWebp));
+        $this->assertSame([], $invalidWebp, 'Invalid or non-360x360 WebP sibling files: ' . implode(', ', $invalidWebp));
+
+        $htaccess = (string) file_get_contents($this->publicDir . '/.htaccess');
+        $this->assertStringContainsString('image/webp', $htaccess);
+        $this->assertStringContainsString('Vary Accept', $htaccess);
     }
 }

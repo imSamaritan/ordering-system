@@ -276,6 +276,19 @@ final class SupplierOrdersQueueAndBulkStatusTest extends TestCase
             ])));
         $this->assertSame(422, $this->app->handle($bulkEmptyReq)->getStatusCode());
 
+        // 11b. Bulk status timeout guard: exceeding MAX_BULK_ORDERS (15) rejected with 422
+        $bulkTooManyReq = $reqFactory->createServerRequest('POST', '/api/v1/supplier/orders/bulk-status')
+            ->withCookieParams([$cookieName => $supplierToken])
+            ->withHeader('Content-Type', 'application/json')
+            ->withBody($streamFactory->createStream((string) json_encode([
+                'order_ids' => range(1, 16),
+                'status' => 'received',
+            ])));
+        $bulkTooManyRes = $this->app->handle($bulkTooManyReq);
+        $this->assertSame(422, $bulkTooManyRes->getStatusCode());
+        $bulkTooManyBody = json_decode((string) $bulkTooManyRes->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertStringContainsString('15', (string) ($bulkTooManyBody['message'] ?? ''));
+
         // 12. Bulk status transition: mix valid open orders + already-delivered order
         $bulkValidReq = $reqFactory->createServerRequest('POST', '/api/v1/supplier/orders/bulk-status')
             ->withCookieParams([$cookieName => $supplierToken])

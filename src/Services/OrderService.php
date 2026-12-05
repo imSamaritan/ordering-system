@@ -26,7 +26,9 @@ final class OrderService
     /** @var list<string> */
     public const BULK_ALLOWED_TARGET_STATUSES = ['received', 'in_progress', 'delivered'];
 
-    public const MAX_BULK_ORDERS = 50;
+    public const MAX_BULK_ORDERS = 15;
+
+    public const MAX_DEADLOCK_RETRIES = 3;
 
     public function __construct(
         private readonly Connection $db,
@@ -178,98 +180,113 @@ final class OrderService
             $requestedQuantities[$productId] = ($requestedQuantities[$productId] ?? 0) + $tenths;
         }
 
+        ksort($requestedQuantities, SORT_NUMERIC);
         $productIds = array_keys($requestedQuantities);
         $userId = (int) $authUser['id'];
         $orderedAt = date('Y-m-d H:i:s');
 
-        $this->db->begin();
-        try {
-            $products = $this->productRepository->findByIdsForUpdate($productIds);
+        $orderId = 0;
+        for ($attempt = 1; $attempt <= self::MAX_DEADLOCK_RETRIES; $attempt++) {
+            $this->db->begin();
+            try {
+                $products = $this->productRepository->findByIdsForUpdate($productIds);
 
-            $orderItems = [];
-            $totalCents = 0;
+                $orderItems = [];
+                $totalCents = 0;
 
-            foreach ($requestedQuantities as $productId => $tenths) {
-                $product = $products[$productId] ?? null;
-                if ($product === null || !$product['is_active']) {
-                    $this->db->rollback();
-                    return [
-                        'ok' => false,
-                        'status' => 422,
-                        'message' => 'One or more products in your cart are unavailable.',
-                        'errors' => ["product_{$productId}" => 'Product is unavailable or inactive.'],
+                foreach ($requestedQuantities as $productId => $tenths) {
+                    $product = $products[$productId] ?? null;
+                    if ($product === null || !$product['is_active']) {
+                        $this->db->rollback();
+                        return [
+                            'ok' => false,
+                            'status' => 422,
+                            'message' => 'One or more products in your cart are unavailable.',
+                            'errors' => ["product_{$productId}" => 'Product is unavailable or inactive.'],
+                        ];
+                    }
+
+                    $allowDecimal = (bool) $product['allow_decimal'];
+                    if (!$allowDecimal && ($tenths % 10 !== 0)) {
+                        $this->db->rollback();
+                        return [
+                            'ok' => false,
+                            'status' => 422,
+                            'message' => sprintf(
+                                '%s is sold by %s and must be ordered in whole numbers.',
+                                (string) $product['description'],
+                                (string) $product['unit_name']
+                            ),
+                            'errors' => ["product_{$productId}" => 'Whole integer quantity required for this unit.'],
+                        ];
+                    }
+
+                    $availableTenths = (int) round(((float) $product['stock_quantity']) * 10);
+                    if ($tenths > $availableTenths) {
+                        $this->db->rollback();
+                        return [
+                            'ok' => false,
+                            'status' => 422,
+                            'message' => sprintf(
+                                'Insufficient stock for %s (available: %.1f %s).',
+                                (string) $product['description'],
+                                (float) $product['stock_quantity'],
+                                (string) $product['unit_name']
+                            ),
+                            'errors' => ["product_{$productId}" => 'Requested quantity exceeds available stock.'],
+                        ];
+                    }
+
+                    $unitPrice = (float) $product['unit_price'];
+                    $quantity = $tenths / 10.0;
+                    $lineCents = (int) round($unitPrice * $tenths * 10);
+                    $lineTotal = $lineCents / 100.0;
+                    $totalCents += $lineCents;
+
+                    $orderItems[] = [
+                        'product_id' => $productId,
+                        'product_name_snapshot' => (string) $product['description'],
+                        'unit_name_snapshot' => (string) $product['unit_name'],
+                        'unit_price_snapshot' => $unitPrice,
+                        'quantity' => $quantity,
+                        'line_total' => $lineTotal,
                     ];
                 }
 
-                $allowDecimal = (bool) $product['allow_decimal'];
-                if (!$allowDecimal && ($tenths % 10 !== 0)) {
-                    $this->db->rollback();
-                    return [
-                        'ok' => false,
-                        'status' => 422,
-                        'message' => sprintf(
-                            '%s is sold by %s and must be ordered in whole numbers.',
-                            (string) $product['description'],
-                            (string) $product['unit_name']
-                        ),
-                        'errors' => ["product_{$productId}" => 'Whole integer quantity required for this unit.'],
-                    ];
+                $orderNumber = $this->generateUniqueOrderNumber();
+                $totalAmount = $totalCents / 100.0;
+
+                $orderId = $this->orderRepository->createOrderWithItems([
+                    'order_number' => $orderNumber,
+                    'user_id' => $userId,
+                    'status' => 'pending',
+                    'total_amount' => $totalAmount,
+                    'notes' => $notes !== '' ? $notes : null,
+                    'po_number' => $poNumber,
+                    'requested_delivery_date' => $requestedDeliveryDate,
+                    'ordered_at' => $orderedAt,
+                ], $orderItems, $userId);
+
+                foreach ($orderItems as $item) {
+                    $this->productRepository->decrementStock($item['product_id'], $item['quantity']);
                 }
 
-                $availableTenths = (int) round(((float) $product['stock_quantity']) * 10);
-                if ($tenths > $availableTenths) {
+                $this->db->commit();
+                break;
+            } catch (Throwable $e) {
+                try {
                     $this->db->rollback();
-                    return [
-                        'ok' => false,
-                        'status' => 422,
-                        'message' => sprintf(
-                            'Insufficient stock for %s (available: %.1f %s).',
-                            (string) $product['description'],
-                            (float) $product['stock_quantity'],
-                            (string) $product['unit_name']
-                        ),
-                        'errors' => ["product_{$productId}" => 'Requested quantity exceeds available stock.'],
-                    ];
+                } catch (Throwable) {
+                    // MySQL may have already auto-rolled back a deadlocked transaction.
                 }
 
-                $unitPrice = (float) $product['unit_price'];
-                $quantity = $tenths / 10.0;
-                $lineCents = (int) round($unitPrice * $tenths * 10);
-                $lineTotal = $lineCents / 100.0;
-                $totalCents += $lineCents;
+                if ($attempt < self::MAX_DEADLOCK_RETRIES && self::isRetryableLockException($e)) {
+                    usleep(random_int(15000, 45000) * $attempt);
+                    continue;
+                }
 
-                $orderItems[] = [
-                    'product_id' => $productId,
-                    'product_name_snapshot' => (string) $product['description'],
-                    'unit_name_snapshot' => (string) $product['unit_name'],
-                    'unit_price_snapshot' => $unitPrice,
-                    'quantity' => $quantity,
-                    'line_total' => $lineTotal,
-                ];
+                throw $e;
             }
-
-            $orderNumber = $this->generateUniqueOrderNumber();
-            $totalAmount = $totalCents / 100.0;
-
-            $orderId = $this->orderRepository->createOrderWithItems([
-                'order_number' => $orderNumber,
-                'user_id' => $userId,
-                'status' => 'pending',
-                'total_amount' => $totalAmount,
-                'notes' => $notes !== '' ? $notes : null,
-                'po_number' => $poNumber,
-                'requested_delivery_date' => $requestedDeliveryDate,
-                'ordered_at' => $orderedAt,
-            ], $orderItems, $userId);
-
-            foreach ($orderItems as $item) {
-                $this->productRepository->decrementStock($item['product_id'], $item['quantity']);
-            }
-
-            $this->db->commit();
-        } catch (Throwable $e) {
-            $this->db->rollback();
-            throw $e;
         }
 
         $order = $this->orderRepository->findByIdWithItems($orderId);
@@ -286,6 +303,31 @@ final class OrderService
             'order' => $order,
             'emails' => $emails,
         ];
+    }
+
+    public static function isRetryableLockException(Throwable $exception): bool
+    {
+        $current = $exception;
+        while ($current !== null) {
+            $code = (int) $current->getCode();
+            if ($code === 1213 || $code === 1205) {
+                return true;
+            }
+
+            $message = strtolower($current->getMessage());
+            if (
+                str_contains($message, 'deadlock found')
+                || str_contains($message, 'try restarting transaction')
+                || str_contains($message, 'lock wait timeout exceeded')
+                || str_contains($message, 'sqlstate[40001]')
+            ) {
+                return true;
+            }
+
+            $current = $current->getPrevious();
+        }
+
+        return false;
     }
 
     private function generateUniqueOrderNumber(): string

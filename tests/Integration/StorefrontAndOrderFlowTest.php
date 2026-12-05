@@ -231,4 +231,25 @@ final class StorefrontAndOrderFlowTest extends TestCase
         )->fetchSingle();
         $this->assertSame(2, $emailCount);
     }
+
+    public function testFindByIdsForUpdateLocksInDeterministicAscendingOrder(): void
+    {
+        $rows = $this->db->query('SELECT id FROM products WHERE is_active = 1 ORDER BY id ASC LIMIT 3')->fetchAll();
+        $this->assertCount(3, $rows);
+
+        $ids = array_map(static fn ($r): int => (int) $r->id, $rows);
+        $unsortedWithDuplicates = [$ids[2], $ids[0], $ids[2], $ids[1]];
+
+        $repo = new \App\Repositories\ProductRepository($this->db);
+        $this->db->begin();
+        try {
+            $locked = $repo->findByIdsForUpdate($unsortedWithDuplicates);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollback();
+            throw $e;
+        }
+
+        $this->assertSame($ids, array_keys($locked));
+    }
 }

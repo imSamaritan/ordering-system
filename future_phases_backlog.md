@@ -36,10 +36,24 @@
 
 ---
 
+## 4. Concurrency, Email Reliability & Scalability Hardening (60 → 200 Clients)
+- **Area:** Backend Core (`src/Repositories/`, `src/Services/`, `src/Controllers/`), Storefront Assets (`public/assets/images/products/`), & Live Sync (`resources/ts/shared/liveSync.ts`)
+- **Target Baseline:** Launch-ready for **60 registered clients (15–20 concurrent users)** on cPanel shared hosting, with a clean growth path to **100–200+ clients**.
+- **Tier A — Pre-Launch Quick Wins *(Completed in Phase 35)*:**
+  - Deadlock-safe sorted row locking + 3-attempt deadlock retry (`ProductRepository::findByIdsForUpdate()`, `OrderService::placeOrder()`), bulk order cap lowered from `50` to `15`, and 98 catalog PNGs optimized (`37.24 MB` → `6.36 MB` PNG fallback + `1.87 MB` WebP siblings served transparently via `public/.htaccess`).
+- **Tier B — Growth Scale-Up (100–200+ Clients / 5,000+ Orders — Deferred):**
+  1. **Async Email Outbox Queue + Cron Worker:** Move order confirmation, supplier alert, and status-update emails from synchronous SMTP calls into an `email_outbox` table processed every minute via cPanel cron, paired with a dedicated transactional SMTP provider (Postmark, Resend, Brevo, or Amazon SES) to avoid cPanel hourly SMTP caps.
+  2. **True SQL Pagination & Aggregate Counts:** Replace in-memory `array_slice` pagination in `SupplierDashboardController::orders()` and `CustomerDashboardController::orders()` with SQL `LIMIT/OFFSET` + `COUNT(*)`/`SUM()` queries in `OrderRepository`, and eliminate the duplicate full-table query in `CustomerDashboardController::orders()`.
+  3. **Live-Sync Query & Polling Optimization:** Replace the full-table `CHAR_LENGTH(...)` checksum scan in `OrderRepository::getSupplierSyncState()` with lightweight indexed `MAX(updated_at)` / `MAX(id)` checks, and add jitter or a 20–30s customer poll interval when scaling past 50+ concurrent tabs.
+  4. **PDF Statement Guardrails:** Enforce a safe maximum order/row cap (or date-range requirement) on `ReportController::customerStatementPdf()` to prevent Dompdf CPU/memory spikes on large exports.
+
+---
+
 ## Suggested Implementation Order (When Approved)
 1. **#3 — Custom Confirmation Utility Modal** (small foundation that immediately upgrades #2)
 2. **#2 — Smart Context-Aware Bulk Status Controls**
 3. **#1 — Add Products Directly in Saved List Edit Mode**
+4. **#4 (Tier B) — Async Email Queue, SQL Pagination & Polling Scale-Up** (as order volume passes ~5,000 rows or client count grows toward 100–200+)
 
 ---
 

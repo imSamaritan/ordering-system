@@ -893,8 +893,17 @@ export function supplierDashboardPage(
         return;
       }
 
-      const label = this.statusLabel(targetStatus);
+      const toast = window.Alpine.store('toast');
       const count = this.selectedQueueOrderIds.length;
+      if (count > 15) {
+        toast.push(
+          'You can update at most 15 orders in a single bulk action. Please process in smaller batches.',
+          'error'
+        );
+        return;
+      }
+
+      const label = this.statusLabel(targetStatus);
       const confirmed = window.confirm(
         `Mark ${count} selected ${count === 1 ? 'order' : 'orders'} as "${label}"? Buyers will be notified by email for each updated order.`
       );
@@ -903,7 +912,6 @@ export function supplierDashboardPage(
       }
 
       this.bulkUpdating = true;
-      const toast = window.Alpine.store('toast');
 
       try {
         const res = await apiRequest<SupplierBulkStatusPayload>('/supplier/orders/bulk-status', {
