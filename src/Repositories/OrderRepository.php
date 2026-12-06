@@ -488,6 +488,65 @@ final class OrderRepository
     }
 
     /**
+     * Aggregates line items across a set of orders into a warehouse picking list
+     * grouped by category, product snapshot name, and unit snapshot name.
+     *
+     * @param list<int> $orderIds
+     * @return list<array{
+     *   category_name: string,
+     *   product_name: string,
+     *   unit_name: string,
+     *   total_quantity: float,
+     *   order_count: int,
+     *   order_numbers: string
+     * }>
+     */
+    public function aggregatePickListForOrders(array $orderIds): array
+    {
+        $normalizedIds = array_values(array_unique(array_filter(
+            array_map('intval', $orderIds),
+            static fn (int $id): bool => $id > 0
+        )));
+
+        if ($normalizedIds === []) {
+            return [];
+        }
+
+        $rows = $this->db->query(
+            "SELECT
+                COALESCE(c.name, 'Other') AS category_name,
+                oi.product_name_snapshot AS product_name,
+                oi.unit_name_snapshot AS unit_name,
+                ROUND(SUM(oi.quantity), 2) AS total_quantity,
+                COUNT(DISTINCT oi.order_id) AS order_count,
+                GROUP_CONCAT(DISTINCT o.order_number ORDER BY o.order_number ASC SEPARATOR ', ') AS order_numbers
+             FROM order_items oi
+             INNER JOIN orders o ON o.id = oi.order_id
+             LEFT JOIN products p ON p.id = oi.product_id
+             LEFT JOIN categories c ON c.id = p.category_id
+             WHERE oi.order_id IN %in
+             GROUP BY COALESCE(c.name, 'Other'), oi.product_name_snapshot, oi.unit_name_snapshot
+             ORDER BY category_name ASC, product_name ASC, unit_name ASC",
+            $normalizedIds
+        )->fetchAll();
+
+        $pickItems = [];
+        foreach ($rows as $row) {
+            $data = $row->toArray();
+            $pickItems[] = [
+                'category_name' => (string) ($data['category_name'] ?? 'Other'),
+                'product_name' => (string) ($data['product_name'] ?? ''),
+                'unit_name' => (string) ($data['unit_name'] ?? ''),
+                'total_quantity' => round((float) ($data['total_quantity'] ?? 0), 2),
+                'order_count' => (int) ($data['order_count'] ?? 0),
+                'order_numbers' => (string) ($data['order_numbers'] ?? ''),
+            ];
+        }
+
+        return $pickItems;
+    }
+
+    /**
      * Returns full order details (customer, line items, status history) for supplier review.
      *
      * @return array<string, mixed>|null

@@ -160,6 +160,56 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                     </button>
                 </div>
             </form>
+
+            <!-- Phase 28: Supplier Queue Export Controls (CSV & PDF) -->
+            <div class="pt-3 border-t border-stone-200 dark:border-stone-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                <div class="text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                    <span class="font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-300">Exports &amp; Pick Lists:</span>
+                    <span
+                        class="ml-1"
+                        x-text="selectedQueueOrderIds.length > 0
+                            ? ('Scoped to ' + selectedQueueOrderIds.length + (selectedQueueOrderIds.length === 1 ? ' selected order' : ' selected orders'))
+                            : 'Scoped to current queue filters'"
+                    ></span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button
+                        type="button"
+                        @click="downloadQueueCsv('summary')"
+                        class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                        CSV Summary
+                    </button>
+                    <button
+                        type="button"
+                        @click="downloadQueueCsv('items')"
+                        class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                        CSV Line Items
+                    </button>
+                    <button
+                        type="button"
+                        @click="downloadQueueCsv('picklist')"
+                        class="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                        Picking List CSV
+                    </button>
+                    <button
+                        type="button"
+                        @click="downloadQueuePdf('picklist')"
+                        class="rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                        Picking Sheet PDF
+                    </button>
+                    <button
+                        type="button"
+                        @click="downloadQueuePdf('statement')"
+                        class="rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                        Statement PDF
+                    </button>
+                </div>
+            </div>
         </div>
 
         <!-- Bulk Fulfillment Action Bar (visible when orders are selected) -->
@@ -624,13 +674,36 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                             <span x-show="selectedCompany.location" x-text="' · ' + selectedCompany.location"></span>
                         </p>
                     </div>
-                    <button
-                        type="button"
-                        @click="closeCompanyDetails()"
-                        class="self-start sm:self-auto shrink-0 rounded-lg bg-emerald-800 hover:bg-emerald-700 px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-white cursor-pointer"
-                    >
-                        Close Panel
-                    </button>
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            @click="downloadCompanyPdf()"
+                            class="rounded-lg bg-white text-emerald-900 hover:bg-emerald-50 px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                            Buyer Statement (PDF)
+                        </button>
+                        <button
+                            type="button"
+                            @click="downloadCompanyCsv('summary')"
+                            class="rounded-lg border border-emerald-400/50 bg-emerald-800/80 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                            Export CSV
+                        </button>
+                        <button
+                            type="button"
+                            @click="downloadCompanyCsv('items')"
+                            class="rounded-lg border border-emerald-400/50 bg-emerald-800/80 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                            Line Items CSV
+                        </button>
+                        <button
+                            type="button"
+                            @click="closeCompanyDetails()"
+                            class="rounded-lg bg-emerald-800 hover:bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                        >
+                            Close Panel
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Company Orders Filter Bar -->

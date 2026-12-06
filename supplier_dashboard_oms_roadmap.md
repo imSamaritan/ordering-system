@@ -87,19 +87,22 @@ flowchart LR
 
 ---
 
-### Phase 28 — Supplier Statements, Consolidated Picking Lists & Accounting Exports (CSV & PDF)
+### Phase 28 — Supplier Statements, Consolidated Picking Lists & Accounting Exports (CSV & PDF) *(Completed)*
 
 **Why it matters:** Mirrors the Customer Dashboard's PDF statements and CSV exports on the supplier side while adding warehouse **Picking Lists** that aggregate total quantities to pick across multiple open orders.
 
+- **[MODIFY] [`src/Repositories/OrderRepository.php`](src/Repositories/OrderRepository.php):**
+  - Added `aggregatePickListForOrders(array $orderIds): array` aggregating quantities, distinct order counts, and order references grouped by Category, product, and unit.
 - **[MODIFY] [`src/Services/PdfReportService.php`](src/Services/PdfReportService.php):**
-  - Add `generateSupplierStatementPdf(array $orders, array $meta = []): string` (multi-buyer sales ledger or single-buyer account statement).
-  - Add `generatePickingListPdf(array $pickItems, array $meta = []): string` (warehouse picking sheet grouped by Category with total quantities, order counts, and pick checkboxes).
-- **[MODIFY] [`src/Controllers/ReportController.php`](src/Controllers/ReportController.php) & [`config/routes.php`](config/routes.php):**
-  - Register `GET /api/v1/supplier/reports/csv` supporting `detail=summary|items|picklist`, RFC 4180 formatting, UTF-8 BOM, and formula-injection sanitization.
-  - Register `GET /api/v1/supplier/reports/pdf` supporting `mode=statement|picklist` across active queue filters, selected `order_ids`, or a specific `buyer_id`.
-- **[MODIFY] [`templates/supplier/dashboard.php`](templates/supplier/dashboard.php) & [`resources/ts/pages/supplierDashboard.ts`](resources/ts/pages/supplierDashboard.ts):**
-  - Add Export controls (`CSV Summary`, `CSV Line Items`, `Picking List CSV`, `Picking Sheet PDF`, `Statement PDF`) to the Orders Queue toolbar.
-  - Add **Buyer Statement (PDF)** and **Export CSV** actions to the Companies → Selected Buyer panel.
+  - Added `generateSupplierStatementPdf(array $orders, array $meta = []): string` (multi-buyer sales ledger or single-buyer account statement).
+  - Added `generatePickingListPdf(array $pickItems, array $meta = []): string` (blind warehouse picking sheet grouped by Category with total quantities, order counts, order references, and pick checkboxes).
+- **[MODIFY] [`src/Controllers/ReportController.php`](src/Controllers/ReportController.php), [`config/container.php`](config/container.php) & [`config/routes.php`](config/routes.php):**
+  - Registered `GET /api/v1/supplier/reports/csv` supporting `detail=summary|items|picklist`, RFC 4180 formatting, UTF-8 BOM, and formula-injection sanitization.
+  - Registered `GET /api/v1/supplier/reports/pdf` supporting `mode=statement|picklist` across active queue/archive filters, selected `order_ids`, or a specific `buyer_id`.
+- **[MODIFY] [`templates/supplier/dashboard.php`](templates/supplier/dashboard.php), [`resources/ts/pages/supplierDashboard.ts`](resources/ts/pages/supplierDashboard.ts), [`templates/supplier/invoices.php`](templates/supplier/invoices.php) & [`resources/ts/pages/supplierInvoices.ts`](resources/ts/pages/supplierInvoices.ts):**
+  - Added Export controls (`CSV Summary`, `CSV Line Items`, `Picking List CSV`, `Picking Sheet PDF`, `Statement PDF`) to the Orders Queue toolbar.
+  - Added **Buyer Statement (PDF)**, **Export CSV**, and **Line Items CSV** actions to the Companies → Selected Buyer panel.
+  - Added **CSV Summary**, **CSV Line Items**, and **Statement PDF** accounting export controls to the Orders Invoices Archive (`/supplier/orders/invoices`).
 
 ---
 

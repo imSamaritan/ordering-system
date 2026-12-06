@@ -185,6 +185,8 @@ return static function (App $app): void {
             $supplier->get('/companies/{id:[0-9]+}/orders', [SupplierDashboardController::class, 'companyOrders']);
             $supplier->get('/orders/{id:[0-9]+}', [SupplierDashboardController::class, 'orderDetail']);
             $supplier->get('/orders/{id:[0-9]+}/packing-slip', [ReportController::class, 'supplierPackingSlipPdf']);
+            $supplier->get('/reports/csv', [ReportController::class, 'supplierReportsCsv']);
+            $supplier->get('/reports/pdf', [ReportController::class, 'supplierReportsPdf']);
             $supplier->patch('/orders/{id:[0-9]+}/status', [SupplierDashboardController::class, 'updateOrderStatus']);
 
             $supplier->get('/products', [SupplierDashboardController::class, 'products']);

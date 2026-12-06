@@ -399,6 +399,10 @@ export interface SupplierDashboardComponent {
   canDownloadPackingSlip(order: Order | null | undefined): boolean;
   packingSlipUrl(orderId: number): string;
   downloadPackingSlip(order: Order | null | undefined): void;
+  downloadQueueCsv(detail: 'summary' | 'items' | 'picklist'): void;
+  downloadQueuePdf(mode: 'statement' | 'picklist'): void;
+  downloadCompanyPdf(): void;
+  downloadCompanyCsv(detail: 'summary' | 'items'): void;
 }
 
 export function supplierDashboardPage(
@@ -1639,6 +1643,134 @@ export function supplierDashboardPage(
         return;
       }
       window.location.assign(`${getBasePath()}/api/v1/supplier/orders/${order.id}/packing-slip`);
+    },
+
+    downloadQueueCsv(detail: 'summary' | 'items' | 'picklist'): void {
+      const toast = window.Alpine.store('toast');
+      if (this.queueDateFrom && this.queueDateTo && this.queueDateFrom > this.queueDateTo) {
+        toast.push('Start date cannot be later than end date.', 'error');
+        return;
+      }
+
+      const params = new URLSearchParams();
+      params.set('detail', detail);
+      params.set('scope', 'queue');
+      if (this.selectedQueueOrderIds.length > 0) {
+        params.set('order_ids', this.selectedQueueOrderIds.join(','));
+      } else {
+        if (this.queueStatusFilter !== 'all') {
+          params.set('status', this.queueStatusFilter);
+        }
+        if (this.queueDeliverySchedule !== 'all') {
+          params.set('delivery_schedule', this.queueDeliverySchedule);
+        }
+        if (this.queueBuyerSearch.trim() !== '') {
+          params.set('buyer_search', this.queueBuyerSearch.trim());
+        }
+        if (this.queueOrderNumber.trim() !== '') {
+          params.set('order_number', this.queueOrderNumber.trim());
+        }
+        if (this.queuePoNumber.trim() !== '') {
+          params.set('po_number', this.queuePoNumber.trim());
+        }
+        if (this.queueProductSearch.trim() !== '') {
+          params.set('product_search', this.queueProductSearch.trim());
+        }
+        if (this.queueDateFrom !== '') {
+          params.set('date_from', this.queueDateFrom);
+        }
+        if (this.queueDateTo !== '') {
+          params.set('date_to', this.queueDateTo);
+        }
+      }
+      params.set('sort_by', this.queueSortBy);
+      params.set('sort_dir', this.queueSortDir);
+
+      window.location.assign(`${getBasePath()}/api/v1/supplier/reports/csv?${params.toString()}`);
+    },
+
+    downloadQueuePdf(mode: 'statement' | 'picklist'): void {
+      const toast = window.Alpine.store('toast');
+      if (this.queueDateFrom && this.queueDateTo && this.queueDateFrom > this.queueDateTo) {
+        toast.push('Start date cannot be later than end date.', 'error');
+        return;
+      }
+
+      const params = new URLSearchParams();
+      params.set('mode', mode);
+      params.set('scope', 'queue');
+      if (this.selectedQueueOrderIds.length > 0) {
+        params.set('order_ids', this.selectedQueueOrderIds.join(','));
+      } else {
+        if (this.queueStatusFilter !== 'all') {
+          params.set('status', this.queueStatusFilter);
+        }
+        if (this.queueDeliverySchedule !== 'all') {
+          params.set('delivery_schedule', this.queueDeliverySchedule);
+        }
+        if (this.queueBuyerSearch.trim() !== '') {
+          params.set('buyer_search', this.queueBuyerSearch.trim());
+        }
+        if (this.queueOrderNumber.trim() !== '') {
+          params.set('order_number', this.queueOrderNumber.trim());
+        }
+        if (this.queuePoNumber.trim() !== '') {
+          params.set('po_number', this.queuePoNumber.trim());
+        }
+        if (this.queueProductSearch.trim() !== '') {
+          params.set('product_search', this.queueProductSearch.trim());
+        }
+        if (this.queueDateFrom !== '') {
+          params.set('date_from', this.queueDateFrom);
+        }
+        if (this.queueDateTo !== '') {
+          params.set('date_to', this.queueDateTo);
+        }
+      }
+      params.set('sort_by', this.queueSortBy);
+      params.set('sort_dir', this.queueSortDir);
+
+      window.location.assign(`${getBasePath()}/api/v1/supplier/reports/pdf?${params.toString()}`);
+    },
+
+    downloadCompanyPdf(): void {
+      if (!this.selectedCompany) {
+        return;
+      }
+      const params = new URLSearchParams();
+      params.set('mode', 'statement');
+      params.set('buyer_id', String(this.selectedCompany.id));
+      if (this.companyOrderStatusFilter !== 'all') {
+        params.set('status', this.companyOrderStatusFilter);
+      }
+      if (this.companyOrderNumberFilter.trim() !== '') {
+        params.set('order_number', this.companyOrderNumberFilter.trim());
+      }
+      if (this.companyPoNumberFilter.trim() !== '') {
+        params.set('po_number', this.companyPoNumberFilter.trim());
+      }
+
+      window.location.assign(`${getBasePath()}/api/v1/supplier/reports/pdf?${params.toString()}`);
+    },
+
+    downloadCompanyCsv(detail: 'summary' | 'items'): void {
+      if (!this.selectedCompany) {
+        return;
+      }
+      const params = new URLSearchParams();
+      params.set('detail', detail);
+      params.set('buyer_id', String(this.selectedCompany.id));
+      if (this.companyOrderStatusFilter !== 'all') {
+        params.set('status', this.companyOrderStatusFilter);
+      }
+      if (this.companyOrderNumberFilter.trim() !== '') {
+        params.set('order_number', this.companyOrderNumberFilter.trim());
+      }
+      if (this.companyPoNumberFilter.trim() !== '') {
+        params.set('po_number', this.companyPoNumberFilter.trim());
+      }
+
+      window.location.assign(`${getBasePath()}/api/v1/supplier/reports/csv?${params.toString()}`);
     },
   };
 }

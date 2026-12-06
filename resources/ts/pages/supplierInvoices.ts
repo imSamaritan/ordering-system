@@ -164,6 +164,8 @@ export interface SupplierInvoicesComponent {
 
   openOrderModal(orderId: number): Promise<void>;
   closeOrderModal(): void;
+  downloadInvoicesCsv(detail: 'summary' | 'items'): void;
+  downloadInvoicesPdf(): void;
 
   formatPrice(amount: number): string;
   formatQty(item: OrderItem): string;
@@ -588,6 +590,76 @@ export function supplierInvoicesPage(
 
     get activeOrderProgress(): OrderProgressSummary | null {
       return this.activeOrder ? buildOrderProgress(this.activeOrder) : null;
+    },
+
+    downloadInvoicesCsv(detail: 'summary' | 'items'): void {
+      const toast = window.Alpine.store('toast');
+      if (this.dateFrom && this.dateTo && this.dateFrom > this.dateTo) {
+        toast.push('Start date cannot be later than end date.', 'error');
+        return;
+      }
+
+      const params = new URLSearchParams();
+      params.set('detail', detail);
+      params.set('scope', 'invoices');
+      params.set('status', this.activeInvoiceTab);
+      if (this.buyerSearch.trim() !== '') {
+        params.set('buyer_search', this.buyerSearch.trim());
+      }
+      if (this.orderNumber.trim() !== '') {
+        params.set('order_number', this.orderNumber.trim());
+      }
+      if (this.poNumber.trim() !== '') {
+        params.set('po_number', this.poNumber.trim());
+      }
+      if (this.productSearch.trim() !== '') {
+        params.set('product_search', this.productSearch.trim());
+      }
+      if (this.dateFrom !== '') {
+        params.set('date_from', this.dateFrom);
+      }
+      if (this.dateTo !== '') {
+        params.set('date_to', this.dateTo);
+      }
+      params.set('sort_by', this.sortBy);
+      params.set('sort_dir', this.sortDir);
+
+      window.location.assign(`${getBasePath()}/api/v1/supplier/reports/csv?${params.toString()}`);
+    },
+
+    downloadInvoicesPdf(): void {
+      const toast = window.Alpine.store('toast');
+      if (this.dateFrom && this.dateTo && this.dateFrom > this.dateTo) {
+        toast.push('Start date cannot be later than end date.', 'error');
+        return;
+      }
+
+      const params = new URLSearchParams();
+      params.set('mode', 'statement');
+      params.set('scope', 'invoices');
+      params.set('status', this.activeInvoiceTab);
+      if (this.buyerSearch.trim() !== '') {
+        params.set('buyer_search', this.buyerSearch.trim());
+      }
+      if (this.orderNumber.trim() !== '') {
+        params.set('order_number', this.orderNumber.trim());
+      }
+      if (this.poNumber.trim() !== '') {
+        params.set('po_number', this.poNumber.trim());
+      }
+      if (this.productSearch.trim() !== '') {
+        params.set('product_search', this.productSearch.trim());
+      }
+      if (this.dateFrom !== '') {
+        params.set('date_from', this.dateFrom);
+      }
+      if (this.dateTo !== '') {
+        params.set('date_to', this.dateTo);
+      }
+      params.set('sort_by', this.sortBy);
+      params.set('sort_dir', this.sortDir);
+
+      window.location.assign(`${getBasePath()}/api/v1/supplier/reports/pdf?${params.toString()}`);
     },
   };
 }

@@ -151,6 +151,37 @@ $supplierSubtitle = 'Review finalized order invoices across Delivered, Declined,
                 </button>
             </div>
         </form>
+
+        <!-- Phase 28: Orders Invoices Archive Accounting Exports (CSV & PDF) -->
+        <div class="pt-3 border-t border-stone-200 dark:border-stone-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div class="text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                <span class="font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-300">Accounting Exports:</span>
+                <span class="ml-1" x-text="'Scoped to ' + activeTabLabel() + ' invoices & current filters'"></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                    type="button"
+                    @click="downloadInvoicesCsv('summary')"
+                    class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                    CSV Summary
+                </button>
+                <button
+                    type="button"
+                    @click="downloadInvoicesCsv('items')"
+                    class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                    CSV Line Items
+                </button>
+                <button
+                    type="button"
+                    @click="downloadInvoicesPdf()"
+                    class="rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                    Statement PDF
+                </button>
+            </div>
+        </div>
     </div>
 
     <template x-if="invoicesError !== ''">
