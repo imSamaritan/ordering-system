@@ -27,10 +27,18 @@ import {
   savePerPage,
   type PaginationItem,
 } from '../shared/pagination.js';
+import {
+  addOrIncrementTemplateItem,
+  calculateTemplateEstimatedTotal,
+  filterPickerProducts,
+  findTemplateItemByProductId,
+  type EditableTemplateItem,
+} from '../shared/templateProductPicker.js';
 import type {
   AnalyticsTimeframe,
   AnalyticsTopProduct,
   CartItem,
+  Category,
   CustomerAnalyticsPayload,
   CustomerOrdersSummary,
   CustomerOrderStatusCounts,
@@ -44,6 +52,7 @@ import type {
   OrderTemplateItem,
   OrderTemplateLoadItem,
   OrderTemplateLoadPayload,
+  Product,
   ReorderPreviewItem,
   ReorderPreviewPayload,
 } from '../types/index.js';
@@ -83,15 +92,13 @@ interface TemplateMutationPayload {
   template: OrderTemplate;
 }
 
-interface EditableTemplateItem {
-  product_id: number;
-  description: string;
-  unit_name: string;
-  allow_decimal: boolean;
-  unit_price: number;
-  stock_quantity: number;
-  is_active: boolean;
-  quantityTenths: number;
+interface CatalogProductsPayload {
+  products: Product[];
+  count: number;
+}
+
+interface CatalogCategoriesPayload {
+  categories: Category[];
 }
 
 const EMPTY_SUMMARY: CustomerOrdersSummary = {
@@ -191,12 +198,21 @@ export interface CustomerDashboardComponent {
   savingOrderTemplate: boolean;
   saveOrderTemplateError: string;
   editTemplateModalOpen: boolean;
+  templateModalMode: 'create' | 'edit';
   editingTemplateId: number | null;
   editTemplateName: string;
   editTemplateNotes: string;
   editTemplateItems: EditableTemplateItem[];
   savingTemplateEdit: boolean;
   editTemplateError: string;
+  pickerOpen: boolean;
+  pickerProducts: Product[];
+  pickerCategories: Category[];
+  pickerLoaded: boolean;
+  pickerLoading: boolean;
+  pickerError: string;
+  pickerSearch: string;
+  pickerCategory: string;
   deleteTemplateModalOpen: boolean;
   deletingTemplate: OrderTemplate | null;
   deletingTemplateBusy: boolean;
@@ -256,8 +272,16 @@ export interface CustomerDashboardComponent {
   openSaveOrderTemplateModal(): void;
   closeSaveOrderTemplateModal(): void;
   submitSaveOrderTemplate(): Promise<void>;
+  openCreateTemplateModal(): void;
   openEditTemplateModal(template: OrderTemplate): void;
   closeEditTemplateModal(): void;
+  loadPickerCatalog(force?: boolean): Promise<void>;
+  togglePickerPanel(): void;
+  get filteredPickerProducts(): Product[];
+  getPickerItemInTemplate(productId: number): EditableTemplateItem | null;
+  isProductInEditTemplate(productId: number): boolean;
+  formatPickerItemQty(productId: number): string;
+  addProductToEditTemplate(product: Product): void;
   incrementEditTemplateItem(productId: number): void;
   decrementEditTemplateItem(productId: number): void;
   removeEditTemplateItem(productId: number): void;
@@ -360,12 +384,21 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     savingOrderTemplate: false,
     saveOrderTemplateError: '',
     editTemplateModalOpen: false,
+    templateModalMode: 'edit',
     editingTemplateId: null,
     editTemplateName: '',
     editTemplateNotes: '',
     editTemplateItems: [],
     savingTemplateEdit: false,
     editTemplateError: '',
+    pickerOpen: false,
+    pickerProducts: [],
+    pickerCategories: [],
+    pickerLoaded: false,
+    pickerLoading: false,
+    pickerError: '',
+    pickerSearch: '',
+    pickerCategory: '',
     deleteTemplateModalOpen: false,
     deletingTemplate: null,
     deletingTemplateBusy: false,
@@ -1038,14 +1071,11 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     },
 
     get editTemplateEstimatedTotal(): number {
-      let cents = 0;
-      for (const item of this.editTemplateItems) {
-        if (!item.is_active) {
-          continue;
-        }
-        cents += Math.round(item.unit_price * item.quantityTenths * 10);
-      }
-      return cents / 100;
+      return calculateTemplateEstimatedTotal(this.editTemplateItems);
+    },
+
+    get filteredPickerProducts(): Product[] {
+      return filterPickerProducts(this.pickerProducts, this.pickerSearch, this.pickerCategory);
     },
 
     get minDeliveryDate(): string {
@@ -1166,7 +1196,83 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       }
     },
 
+    async loadPickerCatalog(force = false): Promise<void> {
+      if (this.pickerLoading) {
+        return;
+      }
+      if (this.pickerLoaded && !force) {
+        return;
+      }
+
+      this.pickerLoading = true;
+      this.pickerError = '';
+
+      try {
+        const [productsRes, categoriesRes] = await Promise.all([
+          apiRequest<CatalogProductsPayload>('/products'),
+          apiRequest<CatalogCategoriesPayload>('/categories'),
+        ]);
+
+        if (!productsRes.success || !productsRes.data) {
+          this.pickerError = productsRes.message ?? 'Could not load catalog products.';
+          return;
+        }
+
+        this.pickerProducts = productsRes.data.products;
+        this.pickerCategories =
+          categoriesRes.success && categoriesRes.data ? categoriesRes.data.categories : [];
+        this.pickerLoaded = true;
+      } catch {
+        this.pickerError = 'Network error while loading catalog products.';
+      } finally {
+        this.pickerLoading = false;
+      }
+    },
+
+    togglePickerPanel(): void {
+      this.pickerOpen = !this.pickerOpen;
+      if (this.pickerOpen && (!this.pickerLoaded || this.pickerError !== '')) {
+        void this.loadPickerCatalog(true);
+      }
+    },
+
+    getPickerItemInTemplate(productId: number): EditableTemplateItem | null {
+      return findTemplateItemByProductId(this.editTemplateItems, productId);
+    },
+
+    isProductInEditTemplate(productId: number): boolean {
+      return findTemplateItemByProductId(this.editTemplateItems, productId) !== null;
+    },
+
+    formatPickerItemQty(productId: number): string {
+      const item = findTemplateItemByProductId(this.editTemplateItems, productId);
+      if (!item) {
+        return '';
+      }
+      return this.formatEditableItemQty(item);
+    },
+
+    addProductToEditTemplate(product: Product): void {
+      this.editTemplateItems = addOrIncrementTemplateItem(this.editTemplateItems, product);
+      this.editTemplateError = '';
+    },
+
+    openCreateTemplateModal(): void {
+      this.templateModalMode = 'create';
+      this.editingTemplateId = null;
+      this.editTemplateName = '';
+      this.editTemplateNotes = '';
+      this.editTemplateItems = [];
+      this.editTemplateError = '';
+      this.pickerSearch = '';
+      this.pickerCategory = '';
+      this.pickerOpen = true;
+      this.editTemplateModalOpen = true;
+      void this.loadPickerCatalog();
+    },
+
     openEditTemplateModal(template: OrderTemplate): void {
+      this.templateModalMode = 'edit';
       this.editingTemplateId = template.id;
       this.editTemplateName = template.name;
       this.editTemplateNotes = template.default_notes ?? '';
@@ -1181,7 +1287,11 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         quantityTenths: Math.max(item.allow_decimal ? 1 : 10, Math.round(item.quantity * 10)),
       }));
       this.editTemplateError = '';
+      this.pickerSearch = '';
+      this.pickerCategory = '';
+      this.pickerOpen = false;
       this.editTemplateModalOpen = true;
+      void this.loadPickerCatalog();
     },
 
     closeEditTemplateModal(): void {
@@ -1189,11 +1299,15 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
       this.editTemplateModalOpen = false;
+      this.templateModalMode = 'edit';
       this.editingTemplateId = null;
       this.editTemplateName = '';
       this.editTemplateNotes = '';
       this.editTemplateItems = [];
       this.editTemplateError = '';
+      this.pickerOpen = false;
+      this.pickerSearch = '';
+      this.pickerCategory = '';
     },
 
     incrementEditTemplateItem(productId: number): void {
@@ -1217,16 +1331,16 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     },
 
     removeEditTemplateItem(productId: number): void {
-      if (this.editTemplateItems.length <= 1) {
-        this.editTemplateError = 'A saved list must keep at least one item.';
-        return;
-      }
       this.editTemplateError = '';
       this.editTemplateItems = this.editTemplateItems.filter((i) => i.product_id !== productId);
     },
 
     async saveEditedTemplate(): Promise<void> {
-      if (this.editingTemplateId === null || this.savingTemplateEdit) {
+      if (this.savingTemplateEdit) {
+        return;
+      }
+      const isCreateMode = this.templateModalMode === 'create';
+      if (!isCreateMode && this.editingTemplateId === null) {
         return;
       }
 
@@ -1245,33 +1359,45 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.editTemplateError = '';
 
       try {
-        const res = await apiRequest<TemplateMutationPayload>(
-          `/customer/templates/${this.editingTemplateId}`,
-          {
-            method: 'PATCH',
-            body: JSON.stringify({
-              name: trimmedName,
-              default_notes: this.editTemplateNotes.trim() || null,
-              items: this.editTemplateItems.map((item) => ({
-                product_id: item.product_id,
-                quantity: Number((item.quantityTenths / 10).toFixed(2)),
-              })),
-            }),
-          }
-        );
+        const endpoint = isCreateMode
+          ? '/customer/templates'
+          : `/customer/templates/${this.editingTemplateId}`;
+        const method = isCreateMode ? 'POST' : 'PATCH';
+        const res = await apiRequest<TemplateMutationPayload>(endpoint, {
+          method,
+          body: JSON.stringify({
+            name: trimmedName,
+            default_notes: this.editTemplateNotes.trim() || null,
+            items: this.editTemplateItems.map((item) => ({
+              product_id: item.product_id,
+              quantity: Number((item.quantityTenths / 10).toFixed(2)),
+            })),
+          }),
+        });
 
         if (!res.success || !res.data?.template) {
-          this.editTemplateError = res.message ?? 'Could not update saved list.';
+          this.editTemplateError =
+            res.message ??
+            (isCreateMode ? 'Could not create saved list.' : 'Could not update saved list.');
           return;
         }
 
         this.editTemplateModalOpen = false;
+        this.templateModalMode = 'edit';
         this.editingTemplateId = null;
         this.editTemplateItems = [];
-        toast.push(res.data.message || 'Saved list updated.', 'success');
+        this.pickerOpen = false;
+        this.pickerSearch = '';
+        this.pickerCategory = '';
+        toast.push(
+          res.data.message || (isCreateMode ? 'Saved list created.' : 'Saved list updated.'),
+          'success'
+        );
         await this.loadTemplates();
       } catch {
-        this.editTemplateError = 'Network error while updating saved list.';
+        this.editTemplateError = isCreateMode
+          ? 'Network error while creating saved list.'
+          : 'Network error while updating saved list.';
       } finally {
         this.savingTemplateEdit = false;
       }

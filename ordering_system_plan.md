@@ -3,7 +3,7 @@
 **Verified Architecture, Database Schema & Phased Implementation Plan**  
 **Status:** Verified & Finalized Blueprint
 
-> **Core Stack:** PHP 8.4 (Slim 4, `slim/php-view`, PHP-DI, `dibi`, `firebase/php-jwt` via `HttpOnly` cookies, Phinx migrations, PHPMailer, Dompdf, PHPUnit, PHPStan Level 6, Laravel Pint) • MySQL 8.4 (WAMP64) • Tailwind CSS • Strict TypeScript + Modular Alpine.js + Native Fetch API (ESLint, Prettier, Vitest) • Apache `.htaccess` • GitHub Actions CI Guardrails.
+> **Core Stack:** PHP 8.4 (Slim 4, `slim/php-view`, PHP-DI, `dibi`, `firebase/php-jwt` via `HttpOnly` cookies, Phinx migrations, PHPMailer 7.4, Dompdf, Monolog, Symfony Rate Limiter, PHPUnit, PHPStan Level 6, Laravel Pint) • MySQL 8.4 (WAMP64) • Tailwind CSS • Strict TypeScript + Modular Alpine.js + Native Fetch API (ESLint, Prettier, Vitest, Playwright E2E) • Apache `.htaccess` • GitHub Actions CI Guardrails.
 
 ---
 
@@ -63,18 +63,18 @@ ordering-system/
 │   ├── css/                       # Tailwind CSS source (app.css)
 │   └── ts/                        # Strict TypeScript for modular Alpine.js
 │       ├── types/                 # Shared TS interfaces (Product, CartItem, Order, User, ApiResponse)
-│       ├── shared/                # Global layout modules (api.ts, cartStore.ts, authStore.ts, toast.ts, themeStore.ts)
-│       └── pages/                 # Page modules (storefront.ts, customerDashboard.ts, supplierDashboard.ts)
+│       ├── shared/                # Global layout modules (api.ts, cartStore.ts, cartDrawer.ts, authStore.ts, toast.ts, themeStore.ts, liveSync.ts, accountProfile.ts, emailReports.ts, format.ts, pagination.ts)
+│       └── pages/                 # Page modules (storefront.ts, customerDashboard.ts, supplierDashboard.ts, supplierInvoices.ts, supplierEmailReports.ts)
 ├── config/                        # settings.php, container.php (PHP-DI), middleware.php, routes.php
 ├── src/
-│   ├── Controllers/               # Auth, Catalog, Order, CustomerDashboard, SupplierDashboard, Report
-│   ├── Services/                  # Auth, Verification, Order, Email, PdfReport, Inventory
-│   ├── Repositories/              # dibi SQL repositories (User, EmailVerification, Product, Order, EmailLog)
-│   ├── Middleware/                # JwtCookieAuthMiddleware, RoleMiddleware
-│   └── Support/                   # OrderNumberGenerator, ResponseHelper, Validator
-├── templates/                     # Official slim/php-view templates + layouts/base.php
-├── tests/                         # PHPUnit unit/integration suites & Vitest frontend unit tests (tests/ts/)
-├── scripts/                       # preflight.php (production/CI runner) & check-alpine.mjs (Alpine/XSS guard)
+│   ├── Controllers/               # Auth, AccountProfile, Catalog, Order, OrderTemplate, CustomerDashboard, SupplierDashboard, Report
+│   ├── Services/                  # Auth, Verification, Order, Email, PdfReport, Inventory, ProductImageUpload
+│   ├── Repositories/              # dibi SQL repositories (User, EmailVerification, PasswordReset, Product, Order, OrderTemplate, EmailLog)
+│   ├── Middleware/                # JwtCookieAuthMiddleware, RoleMiddleware, RateLimitMiddleware
+│   └── Support/                   # OrderNumberGenerator, ResponseHelper, Timezone, Validator
+├── templates/                     # Official slim/php-view templates + layouts/base.php + partials/
+├── tests/                         # PHPUnit unit/integration suites, Vitest frontend tests (tests/ts/) & Playwright E2E (tests/e2e/)
+├── scripts/                       # preflight.php, check-alpine.mjs, check-html-links.mjs, optimize-product-images.php
 ├── database/                      # Phinx migrations/ and seeds/
 ├── .github/workflows/ci.yml       # GitHub Actions CI Guardrails (Frontend & Backend + MySQL 8.0)
 ├── .htaccess                      # Root Apache rewrite to public/ (WAMP64 compatibility)
@@ -88,27 +88,34 @@ ordering-system/
 └── .env / .env.example            # Local secrets (gitignored) & template
 ```
 
-### Planned API Endpoints (`/api/v1`)
+### API Endpoints (`/api/v1`)
 
 | Area | Method & Route | Role | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Auth** | `POST /auth/register` | Public | Register customer/company & send verification email |
+| **System** | `GET /health` | Public | Database connectivity, currency, and active timezone health check |
+| **Auth** | `GET /auth/session` | Public | Quiet session probe returning `{ authenticated, user }` without guest `401` console noise |
+| | `POST /auth/register` | Public | Register customer/company & send verification email (rate-limited: 5/15m) |
 | | `GET /auth/verify-email` | Public | Verify email token & activate account |
-| | `POST /auth/resend-verification` | Public | Resend verification link |
-| | `POST /auth/login` | Public | Authenticate verified account & set JWT `HttpOnly` cookie |
-| | `POST /auth/forgot-password` | Public | Issue 7-minute hashed reset token & email (fakes success on invalid/unknown/inactive input) |
+| | `POST /auth/resend-verification` | Public | Resend verification link (rate-limited: 5/15m) |
+| | `POST /auth/login` | Public | Authenticate verified account & set JWT `HttpOnly` cookie (rate-limited: 10/min) |
+| | `POST /auth/forgot-password` | Public | Issue 7-minute hashed reset token & email; anti-enumeration `200 OK` (rate-limited: 5/15m) |
 | | `POST /auth/reset-password` | Public | Validate MySQL-checked token, update password, and clean up `password_resets` |
 | | `POST /auth/logout` / `GET /auth/me` | Auth | Clear JWT cookie / return active user profile |
+| **Profile** | `GET / PATCH /profile` & `POST /profile/change-password` | Auth | Unified account profile self-service & password change for all roles (`customer`, `company`, `supplier`) |
+| | `GET /profile/email-reports` | Auth | Paginated, filterable (`all`/`sent`/`failed`), searchable email notification history (`email_logs`) |
 | **Storefront** | `GET /products` & `GET /categories` | Public | Active stock with category, unit step size, ZAR price & image |
-| **Orders** | `POST /orders` | Cust/Comp | Create order, issue order number, email customer & supplier |
-| **Customer** | `GET /customer/orders` & `/{id}` | Cust/Comp | Filter by date range/order number/status; compute total spend |
+| **Orders** | `POST /orders` | Cust/Comp | Create order with deadlock-safe row locking, issue order number, email customer & supplier |
+| **Customer** | `GET /customer/orders/sync` | Cust/Comp | Lightweight 8-second live auto-sync version & latest-event probe |
+| | `GET /customer/orders` & `/{id}` | Cust/Comp | Filter by date range/order number/PO #/product/status (`open`, etc.), sort, paginate & compute total spend |
 | | `GET /customer/orders/{id}/reorder` | Cust/Comp | Live stock & price validation preview for one-click reorder into cart |
 | | `POST /customer/orders/{id}/cancel` | Cust/Comp | Cancel a `pending` order, atomically restore reserved stock, log history & email supplier/customer |
 | | `PATCH /customer/orders/{id}/notes` & `PATCH /customer/orders/{id}/details` | Cust/Comp | Edit delivery notes, PO / Reference #, and requested delivery date strictly while an order is `pending` |
 | | `GET / POST / PATCH / DELETE /customer/templates` & `POST /{id}/load` | Cust/Comp | Saved order templates (standing lists) CRUD with unique names and live stock/price cart loading |
 | | `GET /customer/analytics` | Cust/Comp | Monthly Delivered vs Open spend trend, category breakdown & Top 5 products (`6m` / `12m` / `all`) |
 | | `GET /customer/reports/pdf` & `/reports/csv` | Cust/Comp | Download Dompdf statement or RFC 4180 CSV (Summary or `detail=items`) |
-| **Supplier** | `GET /supplier/companies` & `/{id}/orders` | Supplier | Company cards & status-filtered order history |
+| **Supplier** | `GET /supplier/sync` | Supplier | Lightweight 8-second live auto-sync version & latest-event probe (orders + inventory) |
+| | `GET /supplier/orders`, `/{id}` & `POST /supplier/orders/bulk-status` | Supplier | Unified open Orders Queue (`scope=queue`), Invoices Archive, order detail, and bulk status updates (cap: 15) |
+| | `GET /supplier/companies` & `/{id}/orders` | Supplier | Company cards & status-filtered order history |
 | | `PATCH /supplier/orders/{id}/status` | Supplier | Transition status (`received`, `in_progress`, `delivered`, `declined`) & email |
 | | `GET / POST / PATCH / DELETE /supplier/products` & `POST /supplier/products/image` | Supplier | Full product CRUD and validated product image uploads (PNG/JPG/WebP/GIF) stored under `public/assets/images/products/` |
 
@@ -116,11 +123,11 @@ ordering-system/
 
 ## 4. Frontend Architecture (`slim/php-view` + Tailwind + TypeScript/Alpine.js)
 
-- **Templating & Routing:** Official `slim/php-view` with a shared `templates/layouts/base.php` layout and Apache `.htaccess` rewrite rules.
-- **Modular TypeScript + Alpine.js:** Shared modules (`api.ts` using native Fetch API only with `credentials: 'same-origin'`, `authStore.ts`, `cartStore.ts`, `toast.ts`, `themeStore.ts`) compiled and linked globally in `layouts/base.php`; page modules linked in individual templates.
-- **Welcome Storefront (`/`):** Category tabs, live search, product cards with generated photos, ZAR pricing, `0.1 kg` / `1 Unit` controls, and reactive cart drawer.
-- **Customer Dashboard (`/dashboard`):** Date-range & order-number filters, Total Spend across selected order invoices, order status tracking, and PDF statement export (*Complete / Delivered & Declined*).
-- **Supplier Dashboard (`/supplier` & `/supplier/inventory`):** Company cards (total orders, email, phone, location, View More Details), order status transitions, and full admin product CRUD (add, edit & update products, ZAR pricing, stock & active visibility).
+- **Templating & Routing:** Official `slim/php-view` with a shared `templates/layouts/base.php` layout (including `filemtime()` cache-busting for CSS/JS assets) and Apache `.htaccess` rewrite rules.
+- **Modular TypeScript + Alpine.js:** Shared modules (`api.ts` using native Fetch API only with `credentials: 'same-origin'`, `authStore.ts`, `cartStore.ts`, `cartDrawer.ts`, `toast.ts`, `themeStore.ts`, `liveSync.ts` with 8-second async polling & `BroadcastChannel`, `accountProfile.ts`, `emailReports.ts`, `format.ts`, `pagination.ts`) compiled and linked globally in `layouts/base.php`; page modules linked in individual templates.
+- **Welcome Storefront (`/`):** Category tabs, live search, product cards with optimized PNG/WebP photos, ZAR pricing, `0.1 kg` / `1 Unit` controls, and reactive collapsible cart drawer.
+- **Customer Dashboard (`/dashboard`):** Order History with status pills, debounced search, pagination, date-range & PO # filters, Total Spend across selected active invoices, Saved Lists, Spend Insights, Profile & Settings, Email Reports, and PDF/CSV exports.
+- **Supplier Portal (`/supplier`, `/supplier/orders/invoices`, `/supplier/email-reports`, `/supplier/inventory`):** Open-only unified Orders Queue with bulk fulfillment and 8-second live auto-sync, finalized Orders Invoices Archive (`Delivered` / `Declined` / `Cancelled`), Buyer Company cards, Email Reports, Profile & Settings, and full admin product CRUD with custom modal image upload.
 
 ---
 
@@ -151,7 +158,10 @@ ordering-system/
     - **Category Metadata Persistence & Backfill (`resources/ts/types/index.ts`, `resources/ts/shared/cartStore.ts`, `resources/ts/pages/storefront.ts`):** Extend `CartItem` with optional `categoryId`, `categorySlug`, and `categoryName` fields populated on `cartStore.increment()` and `cartStore.addBulkItems()`. Add `cartStore.syncProductMetadata(products)` called after storefront catalog load so legacy `localStorage` cart entries seamlessly inherit category metadata, with a safe `'uncategorized'` / `'Other Items'` fallback when unavailable.
     - **Reorder Parity (`src/Controllers/CustomerDashboardController.php`, `resources/ts/pages/customerDashboard.ts`):** Include `category_id`, `category_slug`, and `category_name` in `GET /api/v1/customer/orders/{id}/reorder` preview items and map them in `applyReorder()` so reordered baskets group cleanly by category.
     - **Smart Collapsible Sections & Controls (`resources/ts/shared/cartDrawer.ts`, `templates/layouts/base.php`):** Dynamically group `$store.cart.items` into deterministic category sections (sorted by `categoryId` ascending, then name) that auto-create as items are added and auto-disappear when emptied, including single-category carts for consistent visual structure. Render each section with a distinct, full-width clickable `<button>` header (`aria-expanded`, `aria-controls`) displaying a rotating collapse/expand chevron icon, category name, item count badge, and per-category subtotal in monospace. Keep all sections expanded by default; provide **Collapse All** and **Expand All** buttons in the cart drawer header bar when items are present; reset collapse state when the cart is cleared or an order is submitted; and verify with PHPUnit (`tests/Unit/CartCategorySectionsTest.php`, `tests/Integration/CustomerReorderTest.php`), TypeScript strict check, and production asset build.
-21. **Phase 21 — Inline Product Picker for Saved Order Templates *(Future Phase)*:** Enhance the **Edit Saved List** modal on `/dashboard` with a live searchable catalog product picker (backed by `GET /api/v1/products`) so buyers can search, filter by category, and add new produce items directly into an existing saved order template without returning to the storefront.
+21. **Phase 21 — Inline Product Picker for Saved Order Templates & Create-from-Scratch Modal *(Completed)*:**
+    - **Pure Picker Helper Module (`resources/ts/shared/templateProductPicker.ts`):** Added `EditableTemplateItem`, `defaultTemplateQuantityTenths()` (`0.1 kg` / `1 Unit` matching `cartStore`), `filterPickerProducts()` (instant client-side category slug + multi-token search across description, SKU, category, and unit), `createEditableTemplateItemFromProduct()`, immutable `addOrIncrementTemplateItem()`, `findTemplateItemByProductId()`, and integer-cent `calculateTemplateEstimatedTotal()`.
+    - **Collapsible Catalog Picker & "+ New Saved List" Workflow (`resources/ts/pages/customerDashboard.ts`, `templates/customer/dashboard.php`):** Added a **"+ New Saved List"** button on the Saved Lists tab (header and empty state) reusing the Saved List modal in `create` (`POST /api/v1/customer/templates`) or `edit` (`PATCH /api/v1/customer/templates/{id}`) mode. Added a collapsible **"+ Add Items from Catalog"** panel (collapsed by default on edit, auto-expanded on create) that lazy-loads and caches `GET /api/v1/products` and `GET /api/v1/categories` on first modal open with retry handling, instant search + category filtering, **"Out of stock"** badges for zero-stock active items (still addable to standing lists), and **"In List"** badges with inline `−` / qty / `+` steppers synced directly to the template's item list and live ZAR estimate.
+    - **Verification (`tests/ts/templateProductPicker.test.ts`):** Added Vitest unit tests covering decimal/integer defaults, category & multi-token filtering, out-of-stock item creation, immutable add/increment, and active-only cent-accurate total estimation; verified with `npm run check` (ESLint, Prettier, TypeScript, Alpine guard, HTML/link audit, Vitest, `build:prod`) and backend preflight (`php -l`, Pint, PHPStan Level 6, PHPUnit).
 22. **Phase 22 — Automated Code Quality, Static Analysis, Frontend Unit Testing, Production Preflight & CI Guardrails *(Completed)*:**
     - **PHP Code Style & Static Analysis (`pint.json`, `phpstan.neon`, `composer.json`, `config/routes.php`):** Added `laravel/pint` (`^1.32`, PSR-12 preset with `declare_strict_types`, alphabetical `ordered_imports`, `no_unused_imports`, and `single_quote`) and `phpstan/phpstan` (`^2.3`, Level 6 across `src/` and `config/`). Added Composer scripts `cs:check`, `cs:fix`, `analyse`, `check`, `preflight`, and `preflight:prod`. Refactored `config/routes.php` to capture the Slim DI container explicitly (`$container = $app->getContainer()`) instead of closure-bound `$this->get(...)` for strict PHPStan Level 6 compliance, and normalized PHP formatting across `src/`, `config/`, and `tests/`.
     - **Frontend Linting, Formatting, Typed Alpine Stores & Contract Guard (`eslint.config.mjs`, `.prettierrc.json`, `.prettierignore`, `.editorconfig`, `scripts/check-alpine.mjs`, `resources/ts/types/alpinejs.d.ts`, `package.json`):** Added type-checked ESLint v9 flat config (`@eslint/js`, `typescript-eslint` `recommendedTypeChecked`, `eslint-config-prettier`, enforcing `consistent-type-imports`, `no-unused-vars`, and `no-console` warnings), Prettier (`format` / `format:check`), and `.editorconfig`. Added strongly typed `AlpineStoreMap` (`theme`, `auth`, `cart`, `toast`) in `resources/ts/types/alpinejs.d.ts` eliminating unsafe `as` casts across `resources/ts/`. Added `scripts/check-alpine.mjs` (`npm run check:alpine`) enforcing a single `Alpine.start()` in `resources/ts/shared/index.ts`, unique `Alpine.data()` / `Alpine.store()` registrations, 100% template binding integrity for `x-data` and `$store.*`, `[x-cloak]` CSS rule presence, and an `x-html` XSS guard.
@@ -173,7 +183,7 @@ ordering-system/
     - **Fix (`src/Services/EmailService.php`, `src/Controllers/AccountProfileController.php`):** Added `EmailService::extractDomain()` to align `$mailer->Hostname`, `$mailer->Helo`, and envelope `$mailer->Sender` (`Return-Path`) with the `From` address domain; suppressed the default `X-Mailer` header (`' '`); added standard `Auto-Submitted: auto-generated` (RFC 3834) and `X-Auto-Response-Suppress: OOF, AutoReply` headers; and refined the password-change subject line to `"Password updated for your {App} account"`.
     - **Verification (`tests/Unit/EmailServiceTest.php`, `tests/Integration/CustomerProfileTest.php`):** Added unit tests for domain extraction and integration tests asserting aligned `Hostname`, `Helo`, `Sender`, `XMailer`, and transactional headers via PHPMailer factory injection, followed by full Pint, PHPStan Level 6, PHPUnit, and `npm run check` verification.
 
-### Supplier Portal OMS Roadmap (Phases 26–31 — Planned)
+### Supplier Portal OMS Roadmap & Production Hardening (Phases 26–35)
 
 See [`supplier_dashboard_oms_roadmap.md`](supplier_dashboard_oms_roadmap.md) for the complete specification, Customer-to-Supplier Mirror Matrix, and confirmed design decisions (Orders Queue default landing tab on `/supplier`, one-phase-at-a-time execution, and single-order-only `Declined` safety rule).
 
@@ -206,6 +216,17 @@ See [`supplier_dashboard_oms_roadmap.md`](supplier_dashboard_oms_roadmap.md) for
     - **Storefront Product Image Compression & Transparent WebP Delivery (`scripts/optimize-product-images.php`, `public/assets/images/products/*.png`, `public/assets/images/products/*.webp`, `public/.htaccess`):** Added reusable PHP GD optimization script `scripts/optimize-product-images.php` and optimized all 98 seeded catalog PNGs to `360x360` palettized PNGs (reducing total PNG fallback payload from `37.24 MB` to `6.36 MB` with zero DB path changes) while generating `360x360` WebP siblings (`1.87 MB` total, ~95% reduction). Configured Apache `mod_rewrite` + `mod_mime` + `Vary: Accept` in `public/.htaccess` to transparently serve `.webp` siblings when browsers send `Accept: image/webp`.
     - **Dependency Security Patch (`composer.json`, `composer.lock`):** Upgraded `phpmailer/phpmailer` from `v6.12.0` (`^6.9`) to `v7.4.0` (`^7.4`) to resolve advisories `PKSA-bh9d-34gq-tsdz` and `PKSA-56fq-xq4n-gc7r` reported by `composer audit`.
     - **Verification (`tests/Unit/OrderLifecycleAndInventoryHelperTest.php`, `tests/Integration/StorefrontAndOrderFlowTest.php`, `tests/Integration/SupplierOrdersQueueAndBulkStatusTest.php`, `tests/Integration/ProductImagesTest.php`):** Added unit and integration tests for `MAX_BULK_ORDERS = 15`, `isRetryableLockException()` deadlock/lock-wait detection, deterministic ascending `findByIdsForUpdate()` locking, 422 bulk-cap enforcement, and 360x360 PNG + WebP sibling + `.htaccess` delivery checks. Verified with `composer cs:fix` and `composer preflight` (17/17 checks passed).
+
+### Completed Cross-Cutting & Platform Milestones (Logged for Complete App Documentation)
+
+The following completed features and hardening milestones were shipped outside the numbered phase sequence and are logged here so `ordering_system_plan.md` remains the single source of truth for the entire application:
+
+- **Branding Update (`Fresh Produce` Logo & `APP_NAME`) *(Completed — `7f6b92f`)*:** Standardized application branding, navbar logo, and default `APP_NAME` to `Fresh Produce` across `.env.example`, `config/settings.php`, and `templates/layouts/base.php`.
+- **Production cPanel Deployment Hardening, SQL Install/Upgrade Scripts & `filemtime()` Cache-Busting *(Completed — `1f0ef9d`, `6c3a83b`, `b87ff27`, `ae541e1`)*:** Hardened Apache `.htaccess` and `public/.htaccess` rules, documented deployment in `DEPLOY_CPANEL.md`, added standalone `database/production_install.sql` and incremental live SQL upgrade scripts (`database/production_upgrade_phase26_live_sync.sql`, etc.), and added automatic `filemtime()` query-string cache-busting to CSS and JS asset tags in `templates/layouts/base.php`.
+- **Playwright E2E Smoke & Audit Test Suite + CI Integration *(Completed — `f25f284`, `07c6631`)*:** Added Playwright E2E configuration (`playwright.config.ts`), smoke suite (`tests/e2e/smoke.spec.ts`), and automated link/accessibility audit suite (`tests/e2e/audit.spec.ts`), integrated into `.github/workflows/ci.yml`.
+- **WebSocket-Free Live Auto-Sync — 8-Second Async Polling Timer & Cross-Tab `BroadcastChannel` *(Completed — `86dc732`)*:** Implemented cPanel-compatible real-time dashboard synchronization (`resources/ts/shared/liveSync.ts`) using an 8-second async polling timer (`DEFAULT_POLL_INTERVAL_MS = 8000`) with exponential backoff on errors (up to `60000ms`), Page Visibility API auto-pause/resume when tabs are hidden, and cross-tab `BroadcastChannel` (`fresh_produce_live_sync`) notifications. Added lightweight sync endpoints `GET /api/v1/supplier/sync` and `GET /api/v1/customer/orders/sync`, `OrderRepository` sync-state queries, Phinx migration `database/migrations/20261130000700_add_live_sync_indexes.php` (`idx_orders_updated_at`, `idx_orders_user_updated_at`, `idx_products_updated_at` mirrored in `database/production_install.sql`), and live status indicators across `/dashboard`, `/supplier`, `/supplier/orders/invoices`, and `/supplier/email-reports`. Verified with `tests/Integration/LiveSyncEndpointsTest.php` and `tests/ts/liveSync.test.ts`.
+- **Dedicated Email Reports Module (`/supplier/email-reports` & Customer Email Reports) *(Completed — `07c6631`)*:** Extracted email notification logs (`email_logs`) into a dedicated filterable, searchable, paginated Email Reports module backed by `GET /api/v1/profile/email-reports` (`AccountProfileController::emailReports()`, `EmailLogRepository`), shared Alpine component `resources/ts/shared/emailReports.ts`, reusable partial `templates/partials/email_reports.php`, and dedicated supplier route `GET /supplier/email-reports` (`templates/supplier/email_reports.php`, `resources/ts/pages/supplierEmailReports.ts`) with `All` / `Sent` / `Failed` status tabs and live counts. Verified with `tests/Integration/EmailReportsTest.php` and `tests/ts/emailReports.test.ts`.
+- **Dead-Link & HTML/ARIA Accessibility Audits, Static Assets & Quiet Session Probe *(Completed — `07c6631`)*:** Added public `GET /api/v1/auth/session` so unauthenticated storefront/auth visits check session state cleanly without `401` browser console noise; added `public/favicon.ico`, `public/favicon.svg`, and `public/robots.txt`; fixed dead links and HTML/ARIA inconsistencies across templates; and added `scripts/check-html-links.mjs` wired into `scripts/preflight.php` alongside `tests/e2e/audit.spec.ts`.
 
 ### Mandatory Release Gate After Every Phase
 

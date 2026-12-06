@@ -965,19 +965,32 @@ $base = $basePath ?? '';
 
     <!-- Saved Lists Tab Panel -->
     <div x-show="activeTab === 'templates'" x-cloak class="space-y-5" data-saved-lists-panel="true">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
             <div>
                 <h2 class="text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100">Saved Order Templates</h2>
                 <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400">
                     Standing lists automatically use live catalog pricing and stock levels when loaded into your cart.
                 </p>
             </div>
-            <a
-                href="<?= htmlspecialchars($base . '/', ENT_QUOTES, 'UTF-8') ?>"
-                class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 px-3.5 py-2 text-xs font-semibold transition-colors self-start sm:self-auto"
-            >
-                <span>Build New List on Storefront</span>
-            </a>
+            <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <button
+                    type="button"
+                    data-new-saved-list-btn="true"
+                    @click="openCreateTemplateModal()"
+                    class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 5v14M5 12h14"/>
+                    </svg>
+                    <span>New Saved List</span>
+                </button>
+                <a
+                    href="<?= htmlspecialchars($base . '/', ENT_QUOTES, 'UTF-8') ?>"
+                    class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 px-3.5 py-2 text-xs font-semibold transition-colors"
+                >
+                    <span>Build on Storefront</span>
+                </a>
+            </div>
         </div>
 
         <template x-if="templatesLoading">
@@ -994,12 +1007,19 @@ $base = $basePath ?? '';
             <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-8 sm:p-10 text-center space-y-3">
                 <p class="text-sm font-semibold text-stone-800 dark:text-stone-200">No saved lists yet</p>
                 <p class="text-xs sm:text-sm text-stone-500 dark:text-stone-400 max-w-md mx-auto">
-                    Add items to your cart and click <strong>Save Cart as Template</strong>, or open any past order and click <strong>Save as Template</strong> to build reusable weekly baskets.
+                    Create a standing list directly here, save your cart with <strong>Save Cart as Template</strong>, or open any past order and click <strong>Save as Template</strong> to build reusable weekly baskets.
                 </p>
-                <div>
+                <div class="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                        type="button"
+                        @click="openCreateTemplateModal()"
+                        class="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-4 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                        <span>+ New Saved List</span>
+                    </button>
                     <a
                         href="<?= htmlspecialchars($base . '/', ENT_QUOTES, 'UTF-8') ?>"
-                        class="inline-flex items-center justify-center rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-4 py-2 text-xs font-semibold transition-colors"
+                        class="inline-flex items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 px-4 py-2 text-xs font-semibold transition-colors"
                     >
                         Browse Storefront
                     </a>
@@ -1736,17 +1756,20 @@ $base = $basePath ?? '';
         x-cloak
         role="dialog"
         aria-modal="true"
-        aria-label="Edit Saved List"
+        :aria-label="templateModalMode === 'create' ? 'New Saved List' : 'Edit Saved List'"
         class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-stone-900/60 dark:bg-black/75"
         @keydown.escape.window="editTemplateModalOpen && closeEditTemplateModal()"
     >
         <div
             @click.away="closeEditTemplateModal()"
-            class="bg-white dark:bg-stone-900 rounded-2xl shadow-xl border border-stone-200 dark:border-stone-800 max-w-xl w-full max-h-[92dvh] flex flex-col overflow-hidden"
+            class="bg-white dark:bg-stone-900 rounded-2xl shadow-xl border border-stone-200 dark:border-stone-800 max-w-2xl w-full max-h-[92dvh] flex flex-col overflow-hidden"
         >
             <div class="px-4 sm:px-6 py-4 border-b border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950/60 flex items-center justify-between gap-2 shrink-0">
                 <div>
-                    <h3 class="text-base font-bold text-stone-900 dark:text-stone-100">Edit Saved List</h3>
+                    <h3
+                        class="text-base font-bold text-stone-900 dark:text-stone-100"
+                        x-text="templateModalMode === 'create' ? 'New Saved List' : 'Edit Saved List'"
+                    ></h3>
                     <p class="text-xs text-stone-500 dark:text-stone-400">
                         Live Estimate: <span class="font-mono font-semibold text-emerald-800 dark:text-emerald-400" x-text="formatPrice(editTemplateEstimatedTotal)"></span>
                     </p>
@@ -1756,7 +1779,7 @@ $base = $basePath ?? '';
                     @click="closeEditTemplateModal()"
                     :disabled="savingTemplateEdit"
                     class="w-8 h-8 inline-flex items-center justify-center rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-200/60 dark:hover:bg-stone-800 text-lg leading-none cursor-pointer disabled:opacity-50"
-                    aria-label="Close edit saved list modal"
+                    aria-label="Close saved list modal"
                 >&times;</button>
             </div>
 
@@ -1770,7 +1793,8 @@ $base = $basePath ?? '';
                             maxlength="120"
                             required
                             x-model="editTemplateName"
-                            class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                            placeholder="e.g. Weekly Kitchen Produce"
+                            class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
                         >
                     </div>
 
@@ -1788,17 +1812,215 @@ $base = $basePath ?? '';
                         ></textarea>
                     </div>
 
+                    <!-- Collapsible Inline Catalog Product Picker (Phase 21) -->
+                    <div
+                        class="rounded-xl border border-emerald-200/80 dark:border-emerald-900/70 bg-emerald-50/40 dark:bg-emerald-950/20 overflow-hidden"
+                        data-template-product-picker="true"
+                    >
+                        <button
+                            type="button"
+                            @click="togglePickerPanel()"
+                            :aria-expanded="pickerOpen.toString()"
+                            aria-controls="template-product-picker-panel"
+                            class="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-emerald-100/50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
+                        >
+                            <span class="inline-flex items-center gap-2 min-w-0">
+                                <svg
+                                    class="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 transition-transform duration-150"
+                                    :class="pickerOpen ? 'rotate-90' : ''"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2.2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M9 18l6-6-6-6"/>
+                                </svg>
+                                <span class="text-xs font-bold text-emerald-900 dark:text-emerald-200">+ Add Items from Catalog</span>
+                                <span
+                                    x-show="pickerLoaded"
+                                    class="text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-300"
+                                    x-text="pickerProducts.length + ' active'"
+                                ></span>
+                            </span>
+                            <span
+                                class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0"
+                                x-text="pickerOpen ? 'Hide' : 'Browse'"
+                            ></span>
+                        </button>
+
+                        <div
+                            id="template-product-picker-panel"
+                            x-show="pickerOpen"
+                            class="border-t border-emerald-200/70 dark:border-emerald-900/60 bg-white dark:bg-stone-900/90 p-3 space-y-2.5"
+                        >
+                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                <div class="relative sm:col-span-7">
+                                    <label for="template-picker-search" class="sr-only">Search catalog products</label>
+                                    <input
+                                        id="template-picker-search"
+                                        type="text"
+                                        x-model="pickerSearch"
+                                        placeholder="Search produce by name, SKU, or category..."
+                                        class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 pl-3 pr-8 py-1.5 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                                    >
+                                    <button
+                                        type="button"
+                                        x-show="pickerSearch.trim() !== ''"
+                                        @click="pickerSearch = ''"
+                                        aria-label="Clear product search"
+                                        class="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 text-sm leading-none cursor-pointer"
+                                    >&times;</button>
+                                </div>
+                                <div class="sm:col-span-5">
+                                    <label for="template-picker-category" class="sr-only">Filter by category</label>
+                                    <select
+                                        id="template-picker-category"
+                                        x-model="pickerCategory"
+                                        class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-2.5 py-1.5 text-xs text-stone-900 dark:text-stone-100 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                                    >
+                                        <option value="">All Categories</option>
+                                        <template x-for="cat in pickerCategories" :key="cat.id">
+                                            <option :value="cat.slug" x-text="cat.name"></option>
+                                        </template>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <template x-if="pickerLoading">
+                                <div class="py-6 text-center text-xs text-stone-500 dark:text-stone-400">
+                                    Loading catalog products...
+                                </div>
+                            </template>
+
+                            <template x-if="!pickerLoading && pickerError !== ''">
+                                <div class="rounded-lg border border-red-200 dark:border-red-900/80 bg-red-50 dark:bg-red-950/50 px-3 py-2 flex items-center justify-between gap-2 text-xs text-red-700 dark:text-red-300">
+                                    <span x-text="pickerError"></span>
+                                    <button
+                                        type="button"
+                                        @click="loadPickerCatalog(true)"
+                                        class="font-semibold underline hover:no-underline shrink-0 cursor-pointer"
+                                    >Retry</button>
+                                </div>
+                            </template>
+
+                            <template x-if="!pickerLoading && pickerError === ''">
+                                <div class="space-y-2">
+                                    <div class="flex items-center justify-between text-[11px] text-stone-500 dark:text-stone-400">
+                                        <span>
+                                            Showing <strong class="text-stone-700 dark:text-stone-200" x-text="filteredPickerProducts.length"></strong>
+                                            of <span x-text="pickerProducts.length"></span> products
+                                        </span>
+                                        <button
+                                            type="button"
+                                            x-show="pickerSearch.trim() !== '' || pickerCategory !== ''"
+                                            @click="pickerSearch = ''; pickerCategory = ''"
+                                            class="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline cursor-pointer"
+                                        >Reset filter</button>
+                                    </div>
+
+                                    <template x-if="filteredPickerProducts.length === 0">
+                                        <div class="py-5 text-center text-xs text-stone-500 dark:text-stone-400 border border-dashed border-stone-200 dark:border-stone-800 rounded-lg">
+                                            No matching produce found. Try another search term or category.
+                                        </div>
+                                    </template>
+
+                                    <div
+                                        x-show="filteredPickerProducts.length > 0"
+                                        class="max-h-56 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800/80 rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50/40 dark:bg-stone-950/40"
+                                    >
+                                        <template x-for="product in filteredPickerProducts" :key="product.id">
+                                            <div class="px-2.5 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-stone-50 dark:hover:bg-stone-800/40 transition-colors">
+                                                <div class="flex items-center gap-2.5 min-w-0">
+                                                    <img
+                                                        x-show="product.image_path"
+                                                        :src="resolveProductImage(product.image_path)"
+                                                        :alt="product.description"
+                                                        loading="lazy"
+                                                        class="w-8 h-8 rounded-md object-cover border border-stone-200 dark:border-stone-700 shrink-0 bg-white dark:bg-stone-900"
+                                                    >
+                                                    <div class="min-w-0">
+                                                        <div class="flex flex-wrap items-center gap-1.5">
+                                                            <p class="text-xs font-semibold text-stone-900 dark:text-stone-100 truncate" x-text="product.description"></p>
+                                                            <span
+                                                                x-show="product.stock_quantity <= 0"
+                                                                class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70"
+                                                            >Out of stock</span>
+                                                        </div>
+                                                        <p class="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                                                            <span x-text="formatPrice(product.unit_price)"></span> / <span x-text="product.unit_name || 'Unit'"></span>
+                                                            <span x-show="product.category_name" x-text="' · ' + product.category_name"></span>
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div class="flex items-center justify-end gap-1.5 shrink-0">
+                                                    <template x-if="!isProductInEditTemplate(product.id)">
+                                                        <button
+                                                            type="button"
+                                                            @click="addProductToEditTemplate(product)"
+                                                            class="inline-flex items-center gap-1 rounded-md bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer"
+                                                        >
+                                                            <span>+ Add</span>
+                                                        </button>
+                                                    </template>
+
+                                                    <template x-if="isProductInEditTemplate(product.id)">
+                                                        <div class="inline-flex items-center gap-1.5">
+                                                            <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80">
+                                                                In List
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                @click="decrementEditTemplateItem(product.id)"
+                                                                class="w-6 h-6 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 font-bold text-xs cursor-pointer"
+                                                                aria-label="Decrease quantity in list"
+                                                            >&minus;</button>
+                                                            <span
+                                                                class="text-[11px] font-mono font-semibold text-stone-900 dark:text-stone-100 min-w-14 text-center"
+                                                                x-text="formatPickerItemQty(product.id)"
+                                                            ></span>
+                                                            <button
+                                                                type="button"
+                                                                @click="incrementEditTemplateItem(product.id)"
+                                                                class="w-6 h-6 rounded bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
+                                                                aria-label="Increase quantity in list"
+                                                            >+</button>
+                                                        </div>
+                                                    </template>
+                                                </div>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
                     <div>
                         <div class="flex items-center justify-between mb-2">
                             <span class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
                                 Items (<span x-text="editTemplateItems.length"></span>)
                             </span>
                         </div>
-                        <div class="space-y-2">
+                        <template x-if="editTemplateItems.length === 0">
+                            <div class="rounded-lg border border-dashed border-stone-300 dark:border-stone-700 bg-stone-50/60 dark:bg-stone-950/40 px-4 py-6 text-center text-xs text-stone-500 dark:text-stone-400">
+                                No items in this list yet. Use <strong>+ Add Items from Catalog</strong> above to add produce.
+                            </div>
+                        </template>
+                        <div x-show="editTemplateItems.length > 0" class="space-y-2">
                             <template x-for="item in editTemplateItems" :key="item.product_id">
                                 <div class="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-800/50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                     <div class="min-w-0">
-                                        <p class="text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100 truncate" x-text="item.description"></p>
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <p class="text-xs sm:text-sm font-semibold text-stone-900 dark:text-stone-100 truncate" x-text="item.description"></p>
+                                            <span
+                                                x-show="item.is_active && item.stock_quantity <= 0"
+                                                class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70"
+                                            >Out of stock</span>
+                                        </div>
                                         <p class="text-[11px] text-stone-500 dark:text-stone-400">
                                             <span x-text="formatPrice(item.unit_price)"></span> / <span x-text="item.unit_name"></span>
                                             <span x-show="!item.is_active" class="text-red-600 dark:text-red-400 font-semibold"> · Inactive</span>
@@ -1825,8 +2047,7 @@ $base = $basePath ?? '';
                                         <button
                                             type="button"
                                             @click="removeEditTemplateItem(item.product_id)"
-                                            :disabled="editTemplateItems.length <= 1"
-                                            class="text-xs font-medium text-stone-500 dark:text-stone-400 hover:text-red-600 dark:hover:text-red-400 disabled:opacity-40 disabled:cursor-not-allowed px-1.5 py-1 cursor-pointer"
+                                            class="text-xs font-medium text-stone-500 dark:text-stone-400 hover:text-red-600 dark:hover:text-red-400 px-1.5 py-1 cursor-pointer"
                                         >
                                             Remove
                                         </button>
@@ -1857,7 +2078,7 @@ $base = $basePath ?? '';
                         :disabled="savingTemplateEdit"
                         class="rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-4 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
                     >
-                        <span x-text="savingTemplateEdit ? 'Saving...' : 'Save Changes'"></span>
+                        <span x-text="savingTemplateEdit ? 'Saving...' : (templateModalMode === 'create' ? 'Create Saved List' : 'Save Changes')"></span>
                     </button>
                 </div>
             </form>
