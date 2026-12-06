@@ -4,6 +4,7 @@ declare module 'alpinejs' {
     auth: import('../shared/authStore.js').AuthStore;
     cart: import('../shared/cartStore.js').CartStore;
     toast: import('../shared/toast.js').ToastStore;
+    confirm: import('../shared/confirmStore.js').ConfirmStore;
   }
 
   export interface AlpineStatic {

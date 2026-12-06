@@ -64,7 +64,7 @@ final class CartCategorySectionsTest extends TestCase
         $this->assertStringContainsString('toggleCategory(slug: string): void', $cartDrawerTs);
         $this->assertStringContainsString('collapseAllCategories(): void', $cartDrawerTs);
         $this->assertStringContainsString('expandAllCategories(): void', $cartDrawerTs);
-        $this->assertStringContainsString('clearCart(): void', $cartDrawerTs);
+        $this->assertStringContainsString('clearCart(): Promise<void>', $cartDrawerTs);
         $this->assertStringContainsString("'uncategorized'", $cartDrawerTs);
         $this->assertStringContainsString("'Other Items'", $cartDrawerTs);
     }

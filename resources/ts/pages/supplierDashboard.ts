@@ -1043,9 +1043,12 @@ export function supplierDashboardPage(
       }
 
       const label = this.statusLabel(targetStatus);
-      const confirmed = window.confirm(
-        `Mark ${count} selected ${count === 1 ? 'order' : 'orders'} as "${label}"? Buyers will be notified by email for each updated order.`
-      );
+      const confirmed = await window.Alpine.store('confirm').ask({
+        title: `Mark ${count} ${count === 1 ? 'Order' : 'Orders'} as ${label}?`,
+        message: `This will update ${count} selected ${count === 1 ? 'order' : 'orders'} to "${label}" and notify each buyer by email.`,
+        confirmLabel: `Mark ${label}`,
+        variant: 'primary',
+      });
       if (!confirmed) {
         return;
       }
@@ -1160,15 +1163,16 @@ export function supplierDashboardPage(
         return;
       }
       const nextActive = !company.is_active;
-      const actionLabel = nextActive ? 'reactivate' : 'suspend';
       const detail = nextActive
         ? 'They will be able to sign in and place new orders again.'
         : 'They will be blocked from signing in and placing new orders until reactivated.';
-      if (
-        !window.confirm(
-          `Are you sure you want to ${actionLabel} "${company.display_name}"? ${detail}`
-        )
-      ) {
+      const confirmed = await window.Alpine.store('confirm').ask({
+        title: nextActive ? 'Reactivate Buyer Account?' : 'Suspend Buyer Account?',
+        message: `Are you sure you want to ${nextActive ? 'reactivate' : 'suspend'} "${company.display_name}"? ${detail}`,
+        confirmLabel: nextActive ? 'Reactivate' : 'Suspend Account',
+        variant: nextActive ? 'primary' : 'danger',
+      });
+      if (!confirmed) {
         return;
       }
 
@@ -1329,9 +1333,13 @@ export function supplierDashboardPage(
       }
 
       if (nextStatus === 'declined') {
-        const confirmed = window.confirm(
-          `Decline order ${this.activeOrder.order_number}? Reserved stock will be restored and the customer will be notified.`
-        );
+        const confirmed = await window.Alpine.store('confirm').ask({
+          title: `Decline Order ${this.activeOrder.order_number}?`,
+          message:
+            'Reserved stock will be restored to inventory and the buyer will be notified by email.',
+          confirmLabel: 'Decline Order',
+          variant: 'danger',
+        });
         if (!confirmed) {
           return;
         }
@@ -1760,9 +1768,13 @@ export function supplierDashboardPage(
     },
 
     async deleteProduct(product: Product): Promise<void> {
-      const confirmed = window.confirm(
-        `Delete "${product.description}"? If it appears on past invoices, it will be deactivated instead of permanently removed.`
-      );
+      const confirmed = await window.Alpine.store('confirm').ask({
+        title: `Delete "${product.description}"?`,
+        message:
+          'If this product appears on past invoices, it will be deactivated instead of permanently removed.',
+        confirmLabel: 'Delete Product',
+        variant: 'danger',
+      });
       if (!confirmed) {
         return;
       }

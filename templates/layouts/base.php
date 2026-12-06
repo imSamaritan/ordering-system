@@ -745,6 +745,93 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
         </div>
     </div>
 
+    <!-- Global Confirmation / Decision Utility Modal -->
+    <div
+        x-data
+        x-show="$store.confirm.open"
+        x-cloak
+        data-confirm-modal="true"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="global-confirm-title"
+        aria-describedby="global-confirm-message"
+        @keydown.escape.window="$store.confirm.open && $store.confirm.cancel()"
+        class="fixed inset-0 z-[60] flex items-center justify-center p-4"
+    >
+        <div
+            x-show="$store.confirm.open"
+            x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0"
+            x-transition:enter-end="opacity-100"
+            x-transition:leave="transition ease-in duration-150"
+            x-transition:leave-start="opacity-100"
+            x-transition:leave-end="opacity-0"
+            @click="$store.confirm.cancel()"
+            class="fixed inset-0 bg-stone-950/60 dark:bg-black/75 backdrop-blur-[2px]"
+            aria-hidden="true"
+        ></div>
+
+        <div
+            x-show="$store.confirm.open"
+            x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0 translate-y-2 sm:translate-y-0 sm:scale-95"
+            x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+            x-transition:leave="transition ease-in duration-150"
+            x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
+            x-transition:leave-end="opacity-0 translate-y-2 sm:translate-y-0 sm:scale-95"
+            class="relative w-full max-w-md rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-2xl overflow-hidden"
+        >
+            <div class="p-5 sm:p-6 flex items-start gap-4">
+                <div
+                    class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
+                    :class="{
+                        'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/80': $store.confirm.variant === 'primary',
+                        'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-800/80': $store.confirm.variant === 'warning',
+                        'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/70 dark:text-red-300 dark:border-red-800/80': $store.confirm.variant === 'danger'
+                    }"
+                    aria-hidden="true"
+                >
+                    <svg x-show="$store.confirm.variant === 'primary'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <svg x-show="$store.confirm.variant === 'warning'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                    </svg>
+                    <svg x-show="$store.confirm.variant === 'danger'" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                    </svg>
+                </div>
+
+                <div class="min-w-0 flex-1">
+                    <h2 id="global-confirm-title" class="text-base font-bold text-stone-900 dark:text-stone-100 leading-snug" x-text="$store.confirm.title"></h2>
+                    <p id="global-confirm-message" class="mt-1.5 text-sm text-stone-600 dark:text-stone-400 leading-relaxed break-words" x-text="$store.confirm.message"></p>
+                </div>
+            </div>
+
+            <div class="px-5 sm:px-6 py-3.5 bg-stone-50 dark:bg-stone-950/60 border-t border-stone-200 dark:border-stone-800 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+                <button
+                    type="button"
+                    data-confirm-cancel="true"
+                    @click="$store.confirm.cancel()"
+                    class="w-full sm:w-auto rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                    x-text="$store.confirm.cancelLabel"
+                ></button>
+                <button
+                    type="button"
+                    data-confirm-accept="true"
+                    @click="$store.confirm.accept()"
+                    class="w-full sm:w-auto rounded-lg px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-xs transition-colors cursor-pointer"
+                    :class="{
+                        'bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500': $store.confirm.variant === 'primary',
+                        'bg-amber-600 hover:bg-amber-500 dark:bg-amber-600 dark:hover:bg-amber-500': $store.confirm.variant === 'warning',
+                        'bg-red-600 hover:bg-red-500 dark:bg-red-600 dark:hover:bg-red-500': $store.confirm.variant === 'danger'
+                    }"
+                    x-text="$store.confirm.confirmLabel"
+                ></button>
+            </div>
+        </div>
+    </div>
+
     <!-- Global Toast Stack (Bottom-Right) -->
     <div x-data aria-live="polite" aria-atomic="true" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 z-50 flex flex-col gap-2 sm:max-w-sm sm:w-full pointer-events-none">
         <template x-for="toast in $store.toast.messages" :key="toast.id">

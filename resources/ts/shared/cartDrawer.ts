@@ -50,7 +50,7 @@ export interface CartDrawerComponent {
   toggleCategory(slug: string): void;
   collapseAllCategories(): void;
   expandAllCategories(): void;
-  clearCart(): void;
+  clearCart(): Promise<void>;
   incrementCartItem(productId: number): void;
   productImageUrl(imagePath: string | null | undefined): string;
   markImageBroken(productId: number): void;
@@ -204,8 +204,19 @@ export function cartDrawer(): CartDrawerComponent {
       this.collapsedCategories = {};
     },
 
-    clearCart(): void {
+    async clearCart(): Promise<void> {
       const cart = window.Alpine.store('cart');
+      if (cart.items.length > 0) {
+        const confirmed = await window.Alpine.store('confirm').ask({
+          title: 'Clear Order Cart?',
+          message: `Remove all ${cart.items.length} ${cart.items.length === 1 ? 'item' : 'items'} and any draft PO #, delivery date, or notes from your cart?`,
+          confirmLabel: 'Clear Cart',
+          variant: 'warning',
+        });
+        if (!confirmed) {
+          return;
+        }
+      }
       cart.clear();
       this.orderNotes = '';
       this.poNumber = '';

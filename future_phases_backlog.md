@@ -27,7 +27,7 @@
 
 ---
 
-## 3. Shared UI — Custom Confirmation / Decision Utility Modal
+## 3. Shared UI — Custom Confirmation / Decision Utility Modal *(Completed in Phase 37)*
 - **Area:** Global Frontend Shared Utility (`resources/ts/shared/` + `templates/layouts/base.php`)
 - **Goal:** Replace native browser `window.confirm(...)` popups with a dedicated, reusable in-app confirmation modal utility for grant / accept / yes-no / destructive actions (e.g., changing single or bulk order status, declining an order, deleting/deactivating products, cancelling orders).
 - **Design Notes:**
