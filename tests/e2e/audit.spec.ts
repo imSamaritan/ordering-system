@@ -43,6 +43,31 @@ test.describe('Automated Link, Asset & HTML/A11y Audit', () => {
       await page.goto(route.path, { waitUntil: 'networkidle' });
       await expect(page.locator(route.waitForSelector).first()).toBeVisible({ timeout: 15_000 });
 
+      // Force eager loading of below-the-fold lazy images so the DOM audit verifies all visible assets
+      await page.evaluate(async () => {
+        const imgs = Array.from(document.querySelectorAll('img'));
+        const pending = imgs.map(
+          (img) =>
+            new Promise<void>((resolve) => {
+              if (img.loading === 'lazy') {
+                img.loading = 'eager';
+              }
+              if (img.complete) {
+                resolve();
+                return;
+              }
+              const done = (): void => {
+                img.removeEventListener('load', done);
+                img.removeEventListener('error', done);
+                resolve();
+              };
+              img.addEventListener('load', done, { once: true });
+              img.addEventListener('error', done, { once: true });
+            })
+        );
+        await Promise.all(pending);
+      });
+
       // 1. Zero 4xx/5xx network responses and zero JS/console errors
       expect(failedResponses, `HTTP >= 400 responses on ${route.name}`).toEqual([]);
       expect(pageErrors, `Uncaught page errors on ${route.name}`).toEqual([]);
