@@ -61,6 +61,12 @@ final class SupplierDashboardController
         'upcoming_7d',
     ];
 
+    private const VALID_TIMEFRAMES = [
+        '6m',
+        '12m',
+        'all',
+    ];
+
     public function __construct(
         private readonly UserRepository $userRepository,
         private readonly OrderRepository $orderRepository,
@@ -75,7 +81,7 @@ final class SupplierDashboardController
     {
         $query = $request->getQueryParams();
         $rawTab = isset($query['tab']) ? strtolower(trim((string) $query['tab'])) : 'orders';
-        $initialTab = in_array($rawTab, ['orders', 'companies', 'inventory', 'profile'], true)
+        $initialTab = in_array($rawTab, ['orders', 'companies', 'insights', 'inventory', 'profile'], true)
             ? $rawTab
             : 'orders';
 
@@ -135,6 +141,24 @@ final class SupplierDashboardController
 
         return ResponseHelper::json($response, $state)
             ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
+    public function analytics(Request $request, Response $response): Response
+    {
+        $query = $request->getQueryParams();
+        $timeframe = isset($query['timeframe']) && trim((string) $query['timeframe']) !== ''
+            ? strtolower(trim((string) $query['timeframe']))
+            : '6m';
+
+        if (!in_array($timeframe, self::VALID_TIMEFRAMES, true)) {
+            return ResponseHelper::error($response, 'Invalid timeframe parameter.', 422, [
+                'timeframe' => 'Timeframe must be one of: 6m, 12m, all.',
+            ]);
+        }
+
+        $analytics = $this->orderRepository->getSupplierAnalytics($timeframe);
+
+        return ResponseHelper::json($response, $analytics);
     }
 
     public function orders(Request $request, Response $response): Response

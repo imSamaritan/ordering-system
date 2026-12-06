@@ -3,7 +3,7 @@
  * @var string $basePath
  * @var string|null $initialTab
  */
-$allowedTabs = ['orders', 'companies', 'inventory', 'profile'];
+$allowedTabs = ['orders', 'companies', 'insights', 'inventory', 'profile'];
 $tab = in_array($initialTab ?? 'orders', $allowedTabs, true) ? (string) ($initialTab ?? 'orders') : 'orders';
 $supplierNavMode = 'dashboard';
 $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries, manage buyer accounts, and maintain your fresh produce catalog.';
@@ -1123,6 +1123,408 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                 </div>
             </template>
         </div>
+    </div>
+
+    <!-- ===================== TAB 2.5: REVENUE, FULFILLMENT & DEMAND INSIGHTS ===================== -->
+    <div x-show="activeTab === 'insights'" x-cloak data-supplier-insights-panel="true" class="space-y-5 sm:space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h2 class="text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100">Revenue, Fulfillment &amp; Demand Insights</h2>
+                <p class="text-xs sm:text-sm text-stone-600 dark:text-stone-400">
+                    Track revenue trends, category share, best-selling produce, top buyers, and low-stock demand alerts.
+                </p>
+            </div>
+            <div class="inline-flex rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-stone-900 p-1 self-start sm:self-auto shadow-2xs">
+                <button
+                    type="button"
+                    @click="setAnalyticsTimeframe('6m')"
+                    data-supplier-analytics-timeframe="6m"
+                    :class="analyticsTimeframe === '6m'
+                        ? 'bg-emerald-700 text-white dark:bg-emerald-600'
+                        : 'text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'"
+                    class="rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                    Last 6 Months
+                </button>
+                <button
+                    type="button"
+                    @click="setAnalyticsTimeframe('12m')"
+                    data-supplier-analytics-timeframe="12m"
+                    :class="analyticsTimeframe === '12m'
+                        ? 'bg-emerald-700 text-white dark:bg-emerald-600'
+                        : 'text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'"
+                    class="rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                    Last 12 Months
+                </button>
+                <button
+                    type="button"
+                    @click="setAnalyticsTimeframe('all')"
+                    data-supplier-analytics-timeframe="all"
+                    :class="analyticsTimeframe === 'all'
+                        ? 'bg-emerald-700 text-white dark:bg-emerald-600'
+                        : 'text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'"
+                    class="rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                    All Time
+                </button>
+            </div>
+        </div>
+
+        <template x-if="analyticsLoading">
+            <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-10 text-center text-sm text-stone-500 dark:text-stone-400">
+                Loading supplier revenue &amp; fulfillment analytics...
+            </div>
+        </template>
+
+        <template x-if="!analyticsLoading && analyticsError !== ''">
+            <div class="rounded-xl border border-red-200 dark:border-red-900/80 bg-red-50 dark:bg-red-950/60 px-4 py-3 text-sm text-red-800 dark:text-red-300" x-text="analyticsError"></div>
+        </template>
+
+        <template x-if="!analyticsLoading && analyticsError === '' && analytics !== null">
+            <div class="space-y-5 sm:space-y-6">
+                <!-- Analytics KPI Grid -->
+                <div class="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                    <div class="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/40 p-4 sm:p-5 shadow-xs">
+                        <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">Active Revenue</div>
+                        <div class="mt-1.5 text-lg sm:text-2xl font-bold text-emerald-950 dark:text-emerald-100 truncate" x-text="formatPrice(analytics.totals.active_revenue)"></div>
+                        <div class="mt-1 text-[11px] sm:text-xs text-emerald-700 dark:text-emerald-400">
+                            <span x-text="analytics.totals.active_order_count"></span> active order(s)
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
+                        <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Delivered Revenue</div>
+                        <div class="mt-1.5 text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100 truncate" x-text="formatPrice(analytics.totals.delivered_revenue)"></div>
+                        <div class="mt-1 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400">
+                            <span x-text="analytics.totals.delivered_order_count"></span> delivered order(s)
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
+                        <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Open Pipeline</div>
+                        <div class="mt-1.5 text-lg sm:text-2xl font-bold text-amber-700 dark:text-amber-400 truncate" x-text="formatPrice(analytics.totals.open_revenue)"></div>
+                        <div class="mt-1 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400">
+                            <span x-text="analytics.totals.open_order_count"></span> pending, received &amp; packing
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
+                        <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Avg Order Value</div>
+                        <div class="mt-1.5 text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100 truncate" x-text="formatPrice(analytics.totals.average_order_value)"></div>
+                        <div class="mt-1 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400">Per active order</div>
+                    </div>
+
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
+                        <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Fulfillment Rate</div>
+                        <div class="mt-1.5 text-lg sm:text-2xl font-bold text-emerald-700 dark:text-emerald-400" x-text="analytics.totals.fulfillment_rate.toFixed(1) + '%'"></div>
+                        <div class="mt-1 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400">
+                            <span x-text="analytics.totals.delivered_order_count"></span> of <span x-text="analytics.totals.total_order_count"></span> total orders
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
+                        <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Cancel / Decline Rate</div>
+                        <div
+                            class="mt-1.5 text-lg sm:text-2xl font-bold"
+                            :class="analytics.totals.cancellation_decline_rate > 15 ? 'text-red-700 dark:text-red-400' : 'text-stone-900 dark:text-stone-100'"
+                            x-text="analytics.totals.cancellation_decline_rate.toFixed(1) + '%'"
+                        ></div>
+                        <div class="mt-1 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400">
+                            <span x-text="analytics.totals.declined_order_count"></span> declined &middot; <span x-text="analytics.totals.cancelled_order_count"></span> cancelled
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Revenue Trend & Category Breakdown Charts -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <!-- Monthly Revenue Trend -->
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">Monthly Revenue Trend</h3>
+                            <div class="flex items-center gap-3 text-[11px] text-stone-600 dark:text-stone-400">
+                                <span class="inline-flex items-center gap-1.5">
+                                    <span class="w-2.5 h-2.5 rounded-xs bg-emerald-600 dark:bg-emerald-500"></span>
+                                    Delivered
+                                </span>
+                                <span class="inline-flex items-center gap-1.5">
+                                    <span class="w-2.5 h-2.5 rounded-xs bg-amber-400 dark:bg-amber-500"></span>
+                                    Open Pipeline
+                                </span>
+                            </div>
+                        </div>
+
+                        <template x-if="analytics.monthly_trend.length === 0">
+                            <p class="text-xs text-stone-500 dark:text-stone-400 py-6 text-center">No active orders in this timeframe yet.</p>
+                        </template>
+
+                        <template x-if="analytics.monthly_trend.length > 0">
+                            <div class="space-y-3">
+                                <template x-for="point in analytics.monthly_trend" :key="point.month">
+                                    <div class="space-y-1">
+                                        <div class="flex items-center justify-between text-xs">
+                                            <span class="font-semibold text-stone-700 dark:text-stone-300" x-text="point.label"></span>
+                                            <span class="font-mono font-semibold text-stone-900 dark:text-stone-100">
+                                                <span x-text="formatPrice(point.total_revenue)"></span>
+                                                <span class="text-[11px] font-sans font-normal text-stone-500 dark:text-stone-400" x-text="' (' + point.order_count + ')'"></span>
+                                            </span>
+                                        </div>
+                                        <div class="w-full h-3 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden flex">
+                                            <div
+                                                class="h-full bg-emerald-600 dark:bg-emerald-500 transition-all duration-300"
+                                                :style="{ width: monthlyBarWidth(point.delivered_revenue) }"
+                                                :title="'Delivered: ' + formatPrice(point.delivered_revenue)"
+                                            ></div>
+                                            <div
+                                                class="h-full bg-amber-400 dark:bg-amber-500 transition-all duration-300"
+                                                :style="{ width: monthlyBarWidth(point.open_revenue) }"
+                                                :title="'Open Pipeline: ' + formatPrice(point.open_revenue)"
+                                            ></div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+
+                    <!-- Category Revenue Breakdown -->
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">Category Revenue Breakdown</h3>
+                            <span class="text-[11px] text-stone-500 dark:text-stone-400">Share of active revenue</span>
+                        </div>
+
+                        <template x-if="analytics.category_breakdown.length === 0">
+                            <p class="text-xs text-stone-500 dark:text-stone-400 py-6 text-center">No category revenue recorded in this timeframe.</p>
+                        </template>
+
+                        <template x-if="analytics.category_breakdown.length > 0">
+                            <div class="space-y-3.5">
+                                <template x-for="cat in analytics.category_breakdown" :key="cat.category_slug">
+                                    <div class="space-y-1">
+                                        <div class="flex items-center justify-between gap-2 text-xs">
+                                            <span class="font-semibold text-stone-800 dark:text-stone-200" x-text="cat.category_name"></span>
+                                            <span class="font-mono font-semibold text-stone-900 dark:text-stone-100">
+                                                <span x-text="formatPrice(cat.total_revenue)"></span>
+                                                <span class="text-[11px] font-sans font-normal text-stone-500 dark:text-stone-400" x-text="' (' + cat.share_percent.toFixed(1) + '%)'"></span>
+                                            </span>
+                                        </div>
+                                        <div class="w-full h-2.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
+                                            <div
+                                                class="h-full rounded-full bg-emerald-600 dark:bg-emerald-500 transition-all duration-300"
+                                                :style="{ width: categoryBarWidth(cat.share_percent) }"
+                                            ></div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Low-Stock Demand Alerts -->
+                <div class="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-white dark:bg-stone-900 shadow-xs overflow-hidden" data-low-stock-demand-card="true">
+                    <div class="px-4 sm:px-5 py-3.5 border-b border-amber-200/80 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/35 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-sm font-bold text-amber-950 dark:text-amber-100">Low-Stock Demand Alerts</h3>
+                            <span
+                                class="inline-flex items-center justify-center rounded-full px-2 py-0.5 text-[11px] font-bold"
+                                :class="analytics.low_stock_demand.length > 0
+                                    ? 'bg-amber-200/90 text-amber-950 dark:bg-amber-900/70 dark:text-amber-200'
+                                    : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'"
+                                x-text="analytics.low_stock_demand.length"
+                            ></span>
+                        </div>
+                        <span class="text-xs text-amber-900/80 dark:text-amber-300/80">Popular active items with stock &le; 10</span>
+                    </div>
+
+                    <template x-if="analytics.low_stock_demand.length === 0">
+                        <div class="p-6 text-center text-xs text-stone-500 dark:text-stone-400">
+                            All popular produce items currently have healthy stock levels (&gt; 10 units).
+                        </div>
+                    </template>
+
+                    <template x-if="analytics.low_stock_demand.length > 0">
+                        <div class="divide-y divide-stone-100 dark:divide-stone-800">
+                            <template x-for="alert in analytics.low_stock_demand" :key="alert.product_id">
+                                <div class="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-amber-50/35 dark:hover:bg-amber-950/20 transition-colors">
+                                    <div class="flex items-center gap-3 min-w-0">
+                                        <div class="w-10 h-10 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 overflow-hidden shrink-0 flex items-center justify-center">
+                                            <template x-if="alert.image_path">
+                                                <img :src="productImageUrl(alert.image_path)" :alt="alert.description" class="w-full h-full object-cover" loading="lazy">
+                                            </template>
+                                            <template x-if="!alert.image_path">
+                                                <span class="text-[10px] font-bold text-stone-400 dark:text-stone-500">IMG</span>
+                                            </template>
+                                        </div>
+                                        <div class="min-w-0">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <span class="text-sm font-semibold text-stone-900 dark:text-stone-100 truncate" x-text="alert.description"></span>
+                                                <span
+                                                    class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold border"
+                                                    :class="alert.stock_quantity <= 0
+                                                        ? 'bg-red-100 text-red-800 border-red-200 dark:bg-red-950/70 dark:text-red-300 dark:border-red-800/80'
+                                                        : 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-800/80'"
+                                                    x-text="alert.stock_quantity <= 0 ? 'Out of stock' : (formatAnalyticsQty(alert.stock_quantity, alert.unit_name, alert.allow_decimal) + ' left')"
+                                                ></span>
+                                            </div>
+                                            <div class="text-xs text-stone-500 dark:text-stone-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                                                <span x-text="formatAnalyticsQty(alert.total_quantity_ordered, alert.unit_name, alert.allow_decimal) + ' ordered'"></span>
+                                                <span>&middot;</span>
+                                                <span x-text="alert.order_count + ' order(s)'"></span>
+                                                <span>&middot;</span>
+                                                <span class="font-mono" x-text="formatPrice(alert.current_unit_price) + '/' + alert.unit_name"></span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-13 sm:pl-0">
+                                        <div class="text-right">
+                                            <div class="text-sm font-bold font-mono text-stone-900 dark:text-stone-100" x-text="formatPrice(alert.total_revenue)"></div>
+                                            <div class="text-[11px] text-stone-500 dark:text-stone-400">Demand revenue</div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            @click="editAnalyticsProduct(alert.product_id)"
+                                            class="inline-flex items-center justify-center rounded-lg bg-amber-600 hover:bg-amber-500 dark:bg-amber-600 dark:hover:bg-amber-500 text-white px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                                        >
+                                            Restock
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Top 5 Products & Top 5 Buyers -->
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+                    <!-- Top 5 Best-Selling Products -->
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-xs overflow-hidden">
+                        <div class="px-4 sm:px-5 py-3.5 border-b border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-900/80 flex items-center justify-between gap-2">
+                            <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">Top 5 Best-Selling Produce</h3>
+                            <span class="text-xs text-stone-500 dark:text-stone-400">Ranked by ZAR revenue</span>
+                        </div>
+
+                        <template x-if="analytics.top_products.length === 0">
+                            <div class="p-8 text-center text-xs text-stone-500 dark:text-stone-400">
+                                No active product sales recorded in this timeframe yet.
+                            </div>
+                        </template>
+
+                        <template x-if="analytics.top_products.length > 0">
+                            <div class="divide-y divide-stone-100 dark:divide-stone-800">
+                                <template x-for="(item, idx) in analytics.top_products" :key="item.product_id">
+                                    <div class="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-stone-50/70 dark:hover:bg-stone-800/40 transition-colors">
+                                        <div class="flex items-center gap-3 min-w-0">
+                                            <span class="w-6 text-center text-xs font-bold text-stone-400 dark:text-stone-500 shrink-0" x-text="'#' + (idx + 1)"></span>
+                                            <div class="w-10 h-10 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 overflow-hidden shrink-0 flex items-center justify-center">
+                                                <template x-if="item.image_path">
+                                                    <img :src="productImageUrl(item.image_path)" :alt="item.description" class="w-full h-full object-cover" loading="lazy">
+                                                </template>
+                                                <template x-if="!item.image_path">
+                                                    <span class="text-[10px] font-bold text-stone-400 dark:text-stone-500">IMG</span>
+                                                </template>
+                                            </div>
+                                            <div class="min-w-0">
+                                                <div class="text-sm font-semibold text-stone-900 dark:text-stone-100 truncate" x-text="item.description"></div>
+                                                <div class="text-xs text-stone-500 dark:text-stone-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                                                    <span x-text="formatAnalyticsQty(item.total_quantity, item.unit_name, item.allow_decimal) + ' sold'"></span>
+                                                    <span>&middot;</span>
+                                                    <span x-text="item.order_count + ' order(s)'"></span>
+                                                    <span>&middot;</span>
+                                                    <span
+                                                        class="font-semibold"
+                                                        :class="item.stock_quantity <= 0
+                                                            ? 'text-red-600 dark:text-red-400'
+                                                            : (item.stock_quantity <= 10 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400')"
+                                                        x-text="'Stock: ' + formatAnalyticsQty(item.stock_quantity, item.unit_name, item.allow_decimal)"
+                                                    ></span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-9 sm:pl-0">
+                                            <div class="text-right">
+                                                <div class="text-sm font-bold font-mono text-stone-900 dark:text-stone-100" x-text="formatPrice(item.total_revenue)"></div>
+                                                <div class="text-[11px] text-stone-500 dark:text-stone-400">Revenue</div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                @click="editAnalyticsProduct(item.product_id)"
+                                                class="inline-flex items-center justify-center rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                                            >
+                                                Edit / Restock
+                                            </button>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+
+                    <!-- Top 5 Buyers -->
+                    <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-xs overflow-hidden">
+                        <div class="px-4 sm:px-5 py-3.5 border-b border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-900/80 flex items-center justify-between gap-2">
+                            <h3 class="text-sm font-bold text-stone-900 dark:text-stone-100">Top 5 Buyers</h3>
+                            <span class="text-xs text-stone-500 dark:text-stone-400">Ranked by active revenue</span>
+                        </div>
+
+                        <template x-if="analytics.top_buyers.length === 0">
+                            <div class="p-8 text-center text-xs text-stone-500 dark:text-stone-400">
+                                No buyer orders recorded in this timeframe yet.
+                            </div>
+                        </template>
+
+                        <template x-if="analytics.top_buyers.length > 0">
+                            <div class="divide-y divide-stone-100 dark:divide-stone-800">
+                                <template x-for="(buyer, idx) in analytics.top_buyers" :key="buyer.user_id">
+                                    <div class="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-stone-50/70 dark:hover:bg-stone-800/40 transition-colors">
+                                        <div class="flex items-center gap-3 min-w-0">
+                                            <span class="w-6 text-center text-xs font-bold text-stone-400 dark:text-stone-500 shrink-0" x-text="'#' + (idx + 1)"></span>
+                                            <div class="min-w-0">
+                                                <div class="flex flex-wrap items-center gap-2">
+                                                    <span class="text-sm font-semibold text-stone-900 dark:text-stone-100 truncate" x-text="buyer.display_name"></span>
+                                                    <span
+                                                        class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide border"
+                                                        :class="buyer.role === 'company'
+                                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/70'
+                                                            : 'bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:border-stone-700'"
+                                                        x-text="buyer.role === 'company' ? 'Company' : 'Retail'"
+                                                    ></span>
+                                                </div>
+                                                <div class="text-xs text-stone-500 dark:text-stone-400 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                                                    <span x-text="buyer.order_count + ' order(s)'"></span>
+                                                    <span>&middot;</span>
+                                                    <span x-text="buyer.delivered_count + ' delivered'"></span>
+                                                    <template x-if="buyer.location">
+                                                        <span>&middot; <span x-text="buyer.location"></span></span>
+                                                    </template>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-9 sm:pl-0">
+                                            <div class="text-right">
+                                                <div class="text-sm font-bold font-mono text-stone-900 dark:text-stone-100" x-text="formatPrice(buyer.total_revenue)"></div>
+                                                <div class="text-[11px] text-stone-500 dark:text-stone-400">Active revenue</div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                @click="viewTopBuyerOrders(buyer)"
+                                                class="inline-flex items-center justify-center rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                                            >
+                                                View Orders
+                                            </button>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </template>
     </div>
 
     <!-- ===================== TAB 3: PROFILE & SETTINGS ===================== -->

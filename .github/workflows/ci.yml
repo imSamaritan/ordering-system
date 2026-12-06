@@ -87,6 +87,7 @@ jobs:
         with:
           php-version: '8.4'
           extensions: mysqli, mbstring, gd, dom, xml, openssl, fileinfo, json
+          ini-values: variables_order=EGPCS
           coverage: none
 
       - name: Validate composer.json
@@ -104,8 +105,10 @@ jobs:
       - name: PHPStan static analysis (Level 6)
         run: composer analyse
 
-      - name: Run Phinx migrations
-        run: composer migrate
+      - name: Run Phinx migrations and seed database
+        run: |
+          composer migrate
+          composer seed
 
       - name: Run backend preflight & PHPUnit suite
         run: php scripts/preflight.php --backend-only --skip-audit
@@ -158,6 +161,7 @@ jobs:
         with:
           php-version: '8.4'
           extensions: mysqli, mbstring, gd, dom, xml, openssl, fileinfo, json
+          ini-values: variables_order=EGPCS
           coverage: none
 
       - name: Install dependencies and build assets

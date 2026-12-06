@@ -1005,6 +1005,456 @@ final class OrderRepository
     }
 
     /**
+     * Computes supplier revenue, fulfillment, buyer, and low-stock demand analytics.
+     *
+     * @param string $timeframe '6m' | '12m' | 'all'
+     * @return array{
+     *   timeframe: string,
+     *   totals: array{
+     *     active_revenue: float,
+     *     delivered_revenue: float,
+     *     open_revenue: float,
+     *     active_order_count: int,
+     *     delivered_order_count: int,
+     *     open_order_count: int,
+     *     declined_order_count: int,
+     *     cancelled_order_count: int,
+     *     total_order_count: int,
+     *     average_order_value: float,
+     *     fulfillment_rate: float,
+     *     cancellation_decline_rate: float
+     *   },
+     *   monthly_trend: list<array{
+     *     month: string,
+     *     label: string,
+     *     delivered_revenue: float,
+     *     open_revenue: float,
+     *     total_revenue: float,
+     *     order_count: int
+     *   }>,
+     *   category_breakdown: list<array{
+     *     category_id: int,
+     *     category_name: string,
+     *     category_slug: string,
+     *     total_revenue: float,
+     *     total_quantity: float,
+     *     order_count: int,
+     *     share_percent: float
+     *   }>,
+     *   top_products: list<array{
+     *     product_id: int,
+     *     description: string,
+     *     unit_name: string,
+     *     total_quantity: float,
+     *     total_revenue: float,
+     *     order_count: int,
+     *     current_unit_price: ?float,
+     *     stock_quantity: float,
+     *     image_path: ?string,
+     *     is_active: bool,
+     *     allow_decimal: bool,
+     *     step_size: float,
+     *     category_id: ?int,
+     *     category_slug: ?string,
+     *     category_name: ?string
+     *   }>,
+     *   top_buyers: list<array{
+     *     user_id: int,
+     *     role: string,
+     *     company_name: ?string,
+     *     contact_name: string,
+     *     display_name: string,
+     *     email: string,
+     *     location: ?string,
+     *     total_revenue: float,
+     *     delivered_revenue: float,
+     *     open_revenue: float,
+     *     order_count: int,
+     *     delivered_count: int,
+     *     last_ordered_at: ?string
+     *   }>,
+     *   low_stock_demand: list<array{
+     *     product_id: int,
+     *     description: string,
+     *     unit_name: string,
+     *     category_name: ?string,
+     *     image_path: ?string,
+     *     current_unit_price: float,
+     *     stock_quantity: float,
+     *     allow_decimal: bool,
+     *     step_size: float,
+     *     total_quantity_ordered: float,
+     *     total_revenue: float,
+     *     order_count: int
+     *   }>
+     * }
+     */
+    public function getSupplierAnalytics(string $timeframe = '6m'): array
+    {
+        $normalizedTimeframe = in_array($timeframe, ['6m', '12m', 'all'], true) ? $timeframe : '6m';
+        $monthWindow = match ($normalizedTimeframe) {
+            '12m' => 12,
+            'all' => null,
+            default => 6,
+        };
+
+        $sinceDate = null;
+        if ($monthWindow !== null) {
+            $monthsBack = $monthWindow - 1;
+            $firstOfCurrentMonth = new \DateTimeImmutable('first day of this month 00:00:00');
+            $sinceDate = $firstOfCurrentMonth->modify("-{$monthsBack} months")->format('Y-m-d H:i:s');
+        }
+
+        // 1. Order Totals & Fulfillment / Cancellation Rates
+        $totalsSql = "SELECT
+                COUNT(o.id) AS total_order_count,
+                COALESCE(SUM(CASE WHEN o.status NOT IN ('declined', 'cancelled') THEN 1 ELSE 0 END), 0) AS active_order_count,
+                COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN 1 ELSE 0 END), 0) AS delivered_order_count,
+                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress') THEN 1 ELSE 0 END), 0) AS open_order_count,
+                COALESCE(SUM(CASE WHEN o.status = 'declined' THEN 1 ELSE 0 END), 0) AS declined_order_count,
+                COALESCE(SUM(CASE WHEN o.status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_order_count,
+                COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN o.total_amount ELSE 0 END), 0) AS delivered_revenue,
+                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress') THEN o.total_amount ELSE 0 END), 0) AS open_revenue
+            FROM orders o";
+        $totalsArgs = [];
+        if ($sinceDate !== null) {
+            $totalsSql .= ' WHERE o.ordered_at >= %s';
+            $totalsArgs[] = $sinceDate;
+        }
+        $totalsRow = $this->db->query($totalsSql, ...$totalsArgs)->fetch();
+        $totalsData = $totalsRow ? $totalsRow->toArray() : [];
+
+        $totalOrderCount = (int) ($totalsData['total_order_count'] ?? 0);
+        $activeOrderCount = (int) ($totalsData['active_order_count'] ?? 0);
+        $deliveredOrderCount = (int) ($totalsData['delivered_order_count'] ?? 0);
+        $openOrderCount = (int) ($totalsData['open_order_count'] ?? 0);
+        $declinedOrderCount = (int) ($totalsData['declined_order_count'] ?? 0);
+        $cancelledOrderCount = (int) ($totalsData['cancelled_order_count'] ?? 0);
+
+        $deliveredRevenueCents = (int) round(((float) ($totalsData['delivered_revenue'] ?? 0)) * 100);
+        $openRevenueCents = (int) round(((float) ($totalsData['open_revenue'] ?? 0)) * 100);
+        $activeRevenueCents = $deliveredRevenueCents + $openRevenueCents;
+        $activeRevenue = round($activeRevenueCents / 100, 2);
+
+        $fulfillmentRate = $totalOrderCount > 0
+            ? round(($deliveredOrderCount / $totalOrderCount) * 100, 1)
+            : 0.0;
+        $cancellationDeclineRate = $totalOrderCount > 0
+            ? round((($declinedOrderCount + $cancelledOrderCount) / $totalOrderCount) * 100, 1)
+            : 0.0;
+
+        // 2. Monthly Revenue Trend (Delivered vs Open; excludes declined & cancelled)
+        $monthlySql = "SELECT
+                DATE_FORMAT(o.ordered_at, '%Y-%m') AS month_key,
+                COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN o.total_amount ELSE 0 END), 0) AS delivered_revenue,
+                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress') THEN o.total_amount ELSE 0 END), 0) AS open_revenue,
+                COUNT(o.id) AS order_count
+            FROM orders o
+            WHERE o.status NOT IN ('declined', 'cancelled')";
+        $monthlyArgs = [];
+        if ($sinceDate !== null) {
+            $monthlySql .= ' AND o.ordered_at >= %s';
+            $monthlyArgs[] = $sinceDate;
+        }
+        $monthlySql .= ' GROUP BY month_key ORDER BY month_key ASC';
+
+        $monthlyRows = $this->db->query($monthlySql, ...$monthlyArgs)->fetchAll();
+
+        /** @var array<string, array{delivered_revenue: float, open_revenue: float, order_count: int}> $byMonth */
+        $byMonth = [];
+        foreach ($monthlyRows as $row) {
+            $data = $row->toArray();
+            $key = (string) ($data['month_key'] ?? '');
+            if ($key === '') {
+                continue;
+            }
+            $byMonth[$key] = [
+                'delivered_revenue' => round((float) ($data['delivered_revenue'] ?? 0), 2),
+                'open_revenue' => round((float) ($data['open_revenue'] ?? 0), 2),
+                'order_count' => (int) ($data['order_count'] ?? 0),
+            ];
+        }
+
+        $monthlyTrend = [];
+        if ($monthWindow !== null) {
+            $firstOfCurrentMonth = new \DateTimeImmutable('first day of this month 00:00:00');
+            for ($i = $monthWindow - 1; $i >= 0; $i--) {
+                $dt = $firstOfCurrentMonth->modify("-{$i} months");
+                $key = $dt->format('Y-m');
+                $bucket = $byMonth[$key] ?? ['delivered_revenue' => 0.0, 'open_revenue' => 0.0, 'order_count' => 0];
+                $monthlyTrend[] = [
+                    'month' => $key,
+                    'label' => $dt->format('M Y'),
+                    'delivered_revenue' => $bucket['delivered_revenue'],
+                    'open_revenue' => $bucket['open_revenue'],
+                    'total_revenue' => round($bucket['delivered_revenue'] + $bucket['open_revenue'], 2),
+                    'order_count' => $bucket['order_count'],
+                ];
+            }
+        } else {
+            foreach ($byMonth as $key => $bucket) {
+                $dt = \DateTimeImmutable::createFromFormat('!Y-m', $key);
+                $label = $dt !== false ? $dt->format('M Y') : $key;
+                $monthlyTrend[] = [
+                    'month' => $key,
+                    'label' => $label,
+                    'delivered_revenue' => $bucket['delivered_revenue'],
+                    'open_revenue' => $bucket['open_revenue'],
+                    'total_revenue' => round($bucket['delivered_revenue'] + $bucket['open_revenue'], 2),
+                    'order_count' => $bucket['order_count'],
+                ];
+            }
+        }
+
+        // 3. Category Revenue Breakdown
+        $categorySql = "SELECT
+                COALESCE(c.id, 0) AS category_id,
+                COALESCE(c.name, 'Other') AS category_name,
+                COALESCE(c.slug, 'other') AS category_slug,
+                COALESCE(SUM(oi.line_total), 0) AS total_revenue,
+                COALESCE(SUM(oi.quantity), 0) AS total_quantity,
+                COUNT(DISTINCT o.id) AS order_count
+            FROM order_items oi
+            INNER JOIN orders o ON o.id = oi.order_id
+            LEFT JOIN products p ON p.id = oi.product_id
+            LEFT JOIN categories c ON c.id = p.category_id
+            WHERE o.status NOT IN ('declined', 'cancelled')";
+        $categoryArgs = [];
+        if ($sinceDate !== null) {
+            $categorySql .= ' AND o.ordered_at >= %s';
+            $categoryArgs[] = $sinceDate;
+        }
+        $categorySql .= ' GROUP BY category_id, category_name, category_slug ORDER BY total_revenue DESC, category_name ASC';
+
+        $categoryRows = $this->db->query($categorySql, ...$categoryArgs)->fetchAll();
+        $categoryTotalRevenueCents = 0;
+        $rawCategories = [];
+        foreach ($categoryRows as $row) {
+            $data = $row->toArray();
+            $rev = round((float) ($data['total_revenue'] ?? 0), 2);
+            $categoryTotalRevenueCents += (int) round($rev * 100);
+            $rawCategories[] = [
+                'category_id' => (int) ($data['category_id'] ?? 0),
+                'category_name' => (string) ($data['category_name'] ?? 'Other'),
+                'category_slug' => (string) ($data['category_slug'] ?? 'other'),
+                'total_revenue' => $rev,
+                'total_quantity' => round((float) ($data['total_quantity'] ?? 0), 2),
+                'order_count' => (int) ($data['order_count'] ?? 0),
+            ];
+        }
+
+        $categoryBreakdown = [];
+        foreach ($rawCategories as $cat) {
+            $share = $categoryTotalRevenueCents > 0
+                ? round((((int) round($cat['total_revenue'] * 100)) / $categoryTotalRevenueCents) * 100, 1)
+                : 0.0;
+            $categoryBreakdown[] = array_merge($cat, ['share_percent' => $share]);
+        }
+
+        // 4. Top 5 Best-Selling Products (with live stock)
+        $topProductsSql = "SELECT
+                oi.product_id,
+                MAX(oi.product_name_snapshot) AS snapshot_name,
+                MAX(oi.unit_name_snapshot) AS snapshot_unit,
+                COALESCE(SUM(oi.quantity), 0) AS total_quantity,
+                COALESCE(SUM(oi.line_total), 0) AS total_revenue,
+                COUNT(DISTINCT o.id) AS order_count,
+                p.description AS live_description,
+                p.unit_price AS live_unit_price,
+                p.stock_quantity AS live_stock_quantity,
+                p.image_path AS live_image_path,
+                p.is_active AS live_is_active,
+                u.name AS live_unit_name,
+                u.allow_decimal AS live_allow_decimal,
+                u.step_size AS live_step_size,
+                c.id AS category_id,
+                c.slug AS category_slug,
+                c.name AS category_name
+            FROM order_items oi
+            INNER JOIN orders o ON o.id = oi.order_id
+            LEFT JOIN products p ON p.id = oi.product_id
+            LEFT JOIN units u ON u.id = p.unit_id
+            LEFT JOIN categories c ON c.id = p.category_id
+            WHERE o.status NOT IN ('declined', 'cancelled')";
+        $topProductsArgs = [];
+        if ($sinceDate !== null) {
+            $topProductsSql .= ' AND o.ordered_at >= %s';
+            $topProductsArgs[] = $sinceDate;
+        }
+        $topProductsSql .= ' GROUP BY
+                oi.product_id,
+                p.description, p.unit_price, p.stock_quantity, p.image_path, p.is_active,
+                u.name, u.allow_decimal, u.step_size,
+                c.id, c.slug, c.name
+            ORDER BY total_revenue DESC, order_count DESC, oi.product_id ASC
+            LIMIT 5';
+
+        $topProductRows = $this->db->query($topProductsSql, ...$topProductsArgs)->fetchAll();
+        $topProducts = [];
+        foreach ($topProductRows as $row) {
+            $data = $row->toArray();
+            $hasLiveProduct = $data['live_description'] !== null;
+            $isActive = $hasLiveProduct && ((int) ($data['live_is_active'] ?? 0) === 1);
+            $stockQuantity = $hasLiveProduct ? round((float) ($data['live_stock_quantity'] ?? 0), 2) : 0.0;
+            $allowDecimal = $hasLiveProduct && ((int) ($data['live_allow_decimal'] ?? 0) === 1);
+            $stepSize = $hasLiveProduct ? round((float) ($data['live_step_size'] ?? ($allowDecimal ? 0.1 : 1.0)), 2) : 1.0;
+
+            $topProducts[] = [
+                'product_id' => (int) $data['product_id'],
+                'description' => $hasLiveProduct
+                    ? (string) $data['live_description']
+                    : (string) ($data['snapshot_name'] ?? 'Product'),
+                'unit_name' => $data['live_unit_name'] !== null
+                    ? (string) $data['live_unit_name']
+                    : (string) ($data['snapshot_unit'] ?? 'Unit'),
+                'total_quantity' => round((float) ($data['total_quantity'] ?? 0), 2),
+                'total_revenue' => round((float) ($data['total_revenue'] ?? 0), 2),
+                'order_count' => (int) ($data['order_count'] ?? 0),
+                'current_unit_price' => $hasLiveProduct ? round((float) ($data['live_unit_price'] ?? 0), 2) : null,
+                'stock_quantity' => $stockQuantity,
+                'image_path' => $data['live_image_path'] !== null ? (string) $data['live_image_path'] : null,
+                'is_active' => $isActive,
+                'allow_decimal' => $allowDecimal,
+                'step_size' => $stepSize > 0 ? $stepSize : ($allowDecimal ? 0.1 : 1.0),
+                'category_id' => $data['category_id'] !== null ? (int) $data['category_id'] : null,
+                'category_slug' => $data['category_slug'] !== null ? (string) $data['category_slug'] : null,
+                'category_name' => $data['category_name'] !== null ? (string) $data['category_name'] : null,
+            ];
+        }
+
+        // 5. Top 5 Buyers (ranked by active revenue)
+        $topBuyersSql = "SELECT
+                u.id AS user_id,
+                u.role,
+                u.company_name,
+                u.contact_name,
+                u.email,
+                u.location,
+                COALESCE(SUM(o.total_amount), 0) AS total_revenue,
+                COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN o.total_amount ELSE 0 END), 0) AS delivered_revenue,
+                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress') THEN o.total_amount ELSE 0 END), 0) AS open_revenue,
+                COUNT(o.id) AS order_count,
+                COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN 1 ELSE 0 END), 0) AS delivered_count,
+                MAX(o.ordered_at) AS last_ordered_at
+            FROM orders o
+            INNER JOIN users u ON u.id = o.user_id
+            WHERE o.status NOT IN ('declined', 'cancelled')";
+        $topBuyersArgs = [];
+        if ($sinceDate !== null) {
+            $topBuyersSql .= ' AND o.ordered_at >= %s';
+            $topBuyersArgs[] = $sinceDate;
+        }
+        $topBuyersSql .= ' GROUP BY u.id, u.role, u.company_name, u.contact_name, u.email, u.location
+            ORDER BY total_revenue DESC, order_count DESC, u.id ASC
+            LIMIT 5';
+
+        $topBuyerRows = $this->db->query($topBuyersSql, ...$topBuyersArgs)->fetchAll();
+        $topBuyers = [];
+        foreach ($topBuyerRows as $row) {
+            $data = $row->toArray();
+            $companyName = $data['company_name'] !== null && trim((string) $data['company_name']) !== ''
+                ? trim((string) $data['company_name'])
+                : null;
+            $contactName = (string) ($data['contact_name'] ?? 'Buyer');
+
+            $topBuyers[] = [
+                'user_id' => (int) $data['user_id'],
+                'role' => (string) ($data['role'] ?? 'customer'),
+                'company_name' => $companyName,
+                'contact_name' => $contactName,
+                'display_name' => $companyName ?? $contactName,
+                'email' => (string) ($data['email'] ?? ''),
+                'location' => $data['location'] !== null ? (string) $data['location'] : null,
+                'total_revenue' => round((float) ($data['total_revenue'] ?? 0), 2),
+                'delivered_revenue' => round((float) ($data['delivered_revenue'] ?? 0), 2),
+                'open_revenue' => round((float) ($data['open_revenue'] ?? 0), 2),
+                'order_count' => (int) ($data['order_count'] ?? 0),
+                'delivered_count' => (int) ($data['delivered_count'] ?? 0),
+                'last_ordered_at' => $this->formatDateTime($data['last_ordered_at'] ?? null),
+            ];
+        }
+
+        // 6. Low-Stock Demand Alerts (active products with stock <= 10 that have active order demand)
+        $lowStockSql = "SELECT
+                p.id AS product_id,
+                p.description,
+                p.unit_price,
+                p.stock_quantity,
+                p.image_path,
+                u.name AS unit_name,
+                u.allow_decimal,
+                u.step_size,
+                c.name AS category_name,
+                COALESCE(SUM(oi.quantity), 0) AS total_quantity_ordered,
+                COALESCE(SUM(oi.line_total), 0) AS total_revenue,
+                COUNT(DISTINCT o.id) AS order_count
+            FROM products p
+            INNER JOIN order_items oi ON oi.product_id = p.id
+            INNER JOIN orders o ON o.id = oi.order_id
+            LEFT JOIN units u ON u.id = p.unit_id
+            LEFT JOIN categories c ON c.id = p.category_id
+            WHERE p.is_active = 1
+              AND p.stock_quantity <= 10
+              AND o.status NOT IN ('declined', 'cancelled')";
+        $lowStockArgs = [];
+        if ($sinceDate !== null) {
+            $lowStockSql .= ' AND o.ordered_at >= %s';
+            $lowStockArgs[] = $sinceDate;
+        }
+        $lowStockSql .= ' GROUP BY
+                p.id, p.description, p.unit_price, p.stock_quantity, p.image_path,
+                u.name, u.allow_decimal, u.step_size, c.name
+            ORDER BY p.stock_quantity ASC, total_quantity_ordered DESC, total_revenue DESC, p.id ASC
+            LIMIT 8';
+
+        $lowStockRows = $this->db->query($lowStockSql, ...$lowStockArgs)->fetchAll();
+        $lowStockDemand = [];
+        foreach ($lowStockRows as $row) {
+            $data = $row->toArray();
+            $allowDecimal = ((int) ($data['allow_decimal'] ?? 0)) === 1;
+            $stepSize = round((float) ($data['step_size'] ?? ($allowDecimal ? 0.1 : 1.0)), 2);
+
+            $lowStockDemand[] = [
+                'product_id' => (int) $data['product_id'],
+                'description' => (string) $data['description'],
+                'unit_name' => $data['unit_name'] !== null ? (string) $data['unit_name'] : 'Unit',
+                'category_name' => $data['category_name'] !== null ? (string) $data['category_name'] : null,
+                'image_path' => $data['image_path'] !== null ? (string) $data['image_path'] : null,
+                'current_unit_price' => round((float) ($data['unit_price'] ?? 0), 2),
+                'stock_quantity' => round((float) ($data['stock_quantity'] ?? 0), 2),
+                'allow_decimal' => $allowDecimal,
+                'step_size' => $stepSize > 0 ? $stepSize : ($allowDecimal ? 0.1 : 1.0),
+                'total_quantity_ordered' => round((float) ($data['total_quantity_ordered'] ?? 0), 2),
+                'total_revenue' => round((float) ($data['total_revenue'] ?? 0), 2),
+                'order_count' => (int) ($data['order_count'] ?? 0),
+            ];
+        }
+
+        return [
+            'timeframe' => $normalizedTimeframe,
+            'totals' => [
+                'active_revenue' => $activeRevenue,
+                'delivered_revenue' => round($deliveredRevenueCents / 100, 2),
+                'open_revenue' => round($openRevenueCents / 100, 2),
+                'active_order_count' => $activeOrderCount,
+                'delivered_order_count' => $deliveredOrderCount,
+                'open_order_count' => $openOrderCount,
+                'declined_order_count' => $declinedOrderCount,
+                'cancelled_order_count' => $cancelledOrderCount,
+                'total_order_count' => $totalOrderCount,
+                'average_order_value' => $activeOrderCount > 0 ? round($activeRevenue / $activeOrderCount, 2) : 0.0,
+                'fulfillment_rate' => $fulfillmentRate,
+                'cancellation_decline_rate' => $cancellationDeclineRate,
+            ],
+            'monthly_trend' => $monthlyTrend,
+            'category_breakdown' => $categoryBreakdown,
+            'top_products' => $topProducts,
+            'top_buyers' => $topBuyers,
+            'low_stock_demand' => $lowStockDemand,
+        ];
+    }
+
+    /**
      * Lightweight change-detection fingerprint for the Supplier Portal (Orders Queue,
      * Companies & Orders, and Inventory tabs).
      *

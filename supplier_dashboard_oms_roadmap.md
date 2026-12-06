@@ -106,16 +106,16 @@ flowchart LR
 
 ---
 
-### Phase 29 — Supplier Revenue, Fulfillment & Demand Analytics ("Insights" Tab)
+### Phase 29 — Supplier Revenue, Fulfillment & Demand Analytics ("Insights" Tab) *(Completed)*
 
 **Why it matters:** Mirrors the Customer Dashboard's Spend Analytics tab from the supplier perspective, giving clear visibility into revenue trends, top-performing produce, top buyers, fulfillment rates, and urgent low-stock demand.
 
 - **[MODIFY] [`src/Repositories/OrderRepository.php`](src/Repositories/OrderRepository.php):**
-  - Add `getSupplierAnalytics(string $timeframe = '6m'): array` returning `totals` (Active Revenue, Delivered Revenue, Open Pipeline Revenue, AOV, Fulfillment Rate %, Cancellation/Decline Rate %), `monthly_trend`, `category_breakdown`, `top_products` (with live stock), `top_buyers`, and `low_stock_demand` (popular items with stock `<= 10`).
+  - Added `getSupplierAnalytics(string $timeframe = '6m'): array` returning `totals` (Active Revenue, Delivered Revenue, Open Pipeline Revenue, AOV, Fulfillment Rate %, Cancellation/Decline Rate %), `monthly_trend`, `category_breakdown`, `top_products` (with live stock), `top_buyers`, and `low_stock_demand` (popular active items with stock `<= 10`).
 - **[MODIFY] [`config/routes.php`](config/routes.php) & [`src/Controllers/SupplierDashboardController.php`](src/Controllers/SupplierDashboardController.php):**
-  - Register `GET /api/v1/supplier/analytics` (`6m` | `12m` | `all`).
-- **[MODIFY] [`templates/supplier/dashboard.php`](templates/supplier/dashboard.php), [`resources/ts/pages/supplierDashboard.ts`](resources/ts/pages/supplierDashboard.ts) & [`resources/ts/types/index.ts`](resources/ts/types/index.ts):**
-  - Add **"Insights"** tab with `6m` / `12m` / `all` selector, pure-CSS/Tailwind revenue bar charts (reusing `computeBarWidthPercent()`), Category Revenue breakdown, Top 5 Best-Selling Products (with one-click **Edit / Restock**), Top 5 Buyers (with one-click **View Orders**), and **Low-Stock Demand Alerts**.
+  - Registered `GET /api/v1/supplier/analytics` (`6m` | `12m` | `all`) and enabled `?tab=insights` on `/supplier`.
+- **[MODIFY] [`templates/supplier/dashboard.php`](templates/supplier/dashboard.php), [`templates/supplier/partials/nav.php`](templates/supplier/partials/nav.php), [`resources/ts/pages/supplierDashboard.ts`](resources/ts/pages/supplierDashboard.ts) & [`resources/ts/types/index.ts`](resources/ts/types/index.ts):**
+  - Added **"Insights"** tab with `6m` / `12m` / `all` selector, pure-CSS/Tailwind revenue bar charts (reusing `computeBarWidthPercent()`), Category Revenue breakdown, Top 5 Best-Selling Products (with one-click **Edit / Restock**), Top 5 Buyers (with one-click **View Orders**), and **Low-Stock Demand Alerts**.
 
 ---
 

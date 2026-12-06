@@ -84,6 +84,15 @@ $inactiveClasses = 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark
             </button>
             <button
                 type="button"
+                @click="switchTab('insights')"
+                data-supplier-tab="insights"
+                class="px-2.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
+                :class="activeTab === 'insights' ? '<?= $activeClasses ?>' : '<?= $inactiveClasses ?>'"
+            >
+                Insights
+            </button>
+            <button
+                type="button"
                 @click="switchTab('inventory')"
                 data-supplier-tab="inventory"
                 class="px-2.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
@@ -129,6 +138,13 @@ $inactiveClasses = 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark
                 class="px-2.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors text-center <?= $inactiveClasses ?>"
             >
                 Companies &amp; Orders
+            </a>
+            <a
+                href="<?= htmlspecialchars($basePath, ENT_QUOTES, 'UTF-8') ?>/supplier?tab=insights"
+                data-supplier-tab="insights"
+                class="px-2.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors text-center <?= $inactiveClasses ?>"
+            >
+                Insights
             </a>
             <a
                 href="<?= htmlspecialchars($basePath, ENT_QUOTES, 'UTF-8') ?>/supplier/inventory"

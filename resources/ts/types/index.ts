@@ -187,7 +187,7 @@ export interface SupplierInventorySummary {
   low_stock: number;
 }
 
-export type SupplierTab = 'orders' | 'companies' | 'inventory' | 'profile';
+export type SupplierTab = 'orders' | 'companies' | 'insights' | 'inventory' | 'profile';
 
 export type SupplierInvoiceTab = 'delivered' | 'declined' | 'cancelled';
 
@@ -474,6 +474,99 @@ export interface CustomerAnalyticsPayload {
   monthly_trend: AnalyticsMonthlyPoint[];
   category_breakdown: AnalyticsCategoryBreakdown[];
   top_products: AnalyticsTopProduct[];
+}
+
+export interface SupplierAnalyticsTotals {
+  active_revenue: number;
+  delivered_revenue: number;
+  open_revenue: number;
+  active_order_count: number;
+  delivered_order_count: number;
+  open_order_count: number;
+  declined_order_count: number;
+  cancelled_order_count: number;
+  total_order_count: number;
+  average_order_value: number;
+  fulfillment_rate: number;
+  cancellation_decline_rate: number;
+}
+
+export interface SupplierAnalyticsMonthlyPoint {
+  month: string;
+  label: string;
+  delivered_revenue: number;
+  open_revenue: number;
+  total_revenue: number;
+  order_count: number;
+}
+
+export interface SupplierAnalyticsCategoryBreakdown {
+  category_id: number;
+  category_name: string;
+  category_slug: string;
+  total_revenue: number;
+  total_quantity: number;
+  order_count: number;
+  share_percent: number;
+}
+
+export interface SupplierAnalyticsTopProduct {
+  product_id: number;
+  description: string;
+  unit_name: string;
+  total_quantity: number;
+  total_revenue: number;
+  order_count: number;
+  current_unit_price: number | null;
+  stock_quantity: number;
+  image_path: string | null;
+  is_active: boolean;
+  allow_decimal: boolean;
+  step_size: number;
+  category_id: number | null;
+  category_slug: string | null;
+  category_name: string | null;
+}
+
+export interface SupplierAnalyticsTopBuyer {
+  user_id: number;
+  role: string;
+  company_name: string | null;
+  contact_name: string;
+  display_name: string;
+  email: string;
+  location: string | null;
+  total_revenue: number;
+  delivered_revenue: number;
+  open_revenue: number;
+  order_count: number;
+  delivered_count: number;
+  last_ordered_at: string | null;
+}
+
+export interface SupplierAnalyticsLowStockItem {
+  product_id: number;
+  description: string;
+  unit_name: string;
+  category_name: string | null;
+  image_path: string | null;
+  current_unit_price: number;
+  stock_quantity: number;
+  allow_decimal: boolean;
+  step_size: number;
+  total_quantity_ordered: number;
+  total_revenue: number;
+  order_count: number;
+}
+
+export interface SupplierAnalyticsPayload {
+  timeframe: AnalyticsTimeframe;
+  totals: SupplierAnalyticsTotals;
+  monthly_trend: SupplierAnalyticsMonthlyPoint[];
+  category_breakdown: SupplierAnalyticsCategoryBreakdown[];
+  top_products: SupplierAnalyticsTopProduct[];
+  top_buyers: SupplierAnalyticsTopBuyer[];
+  low_stock_demand: SupplierAnalyticsLowStockItem[];
 }
 
 export type EmailReportStatusFilter = 'all' | 'sent' | 'failed';

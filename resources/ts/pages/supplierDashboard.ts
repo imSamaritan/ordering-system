@@ -10,6 +10,7 @@ import {
   type SupplierSyncPayload,
 } from '../shared/liveSync.js';
 import {
+  computeBarWidthPercent,
   DATE_PRESET_OPTIONS,
   computeDatePresetRange,
   detectActiveDatePreset,
@@ -31,6 +32,7 @@ import {
   VALID_SUPPLIER_QUEUE_STATUSES,
 } from '../shared/viewState.js';
 import type {
+  AnalyticsTimeframe,
   Category,
   DeliverySchedulePreset,
   DeliveryUrgency,
@@ -41,6 +43,8 @@ import type {
   OrderStatus,
   OrdersPagination,
   Product,
+  SupplierAnalyticsPayload,
+  SupplierAnalyticsTopBuyer,
   SupplierBulkStatusPayload,
   SupplierCompaniesSummary,
   SupplierCompanyCard,
@@ -240,7 +244,7 @@ function createEmptyProductForm(): ProductFormState {
 }
 
 function normalizeTab(tab: unknown): SupplierTab {
-  if (tab === 'companies' || tab === 'inventory' || tab === 'profile') {
+  if (tab === 'companies' || tab === 'insights' || tab === 'inventory' || tab === 'profile') {
     return tab;
   }
   return 'orders';
@@ -330,6 +334,13 @@ export interface SupplierDashboardComponent {
   productImageDragging: boolean;
   deletingProductId: number | null;
 
+  // Insights / Analytics state
+  analytics: SupplierAnalyticsPayload | null;
+  analyticsTimeframe: AnalyticsTimeframe;
+  analyticsLoading: boolean;
+  analyticsError: string;
+  analyticsLoaded: boolean;
+
   init(): Promise<void>;
   destroy(): void;
   switchTab(tab: SupplierTab): Promise<void>;
@@ -384,6 +395,15 @@ export interface SupplierDashboardComponent {
   saveProduct(): Promise<void>;
   toggleProductActive(product: Product): Promise<void>;
   deleteProduct(product: Product): Promise<void>;
+
+  // Insights / Analytics methods
+  loadAnalytics(silent?: boolean): Promise<void>;
+  setAnalyticsTimeframe(timeframe: AnalyticsTimeframe): Promise<void>;
+  monthlyBarWidth(value: number): string;
+  categoryBarWidth(sharePercent: number): string;
+  formatAnalyticsQty(quantity: number, unitName: string, allowDecimal: boolean): string;
+  editAnalyticsProduct(productId: number): Promise<void>;
+  viewTopBuyerOrders(buyer: SupplierAnalyticsTopBuyer): Promise<void>;
 
   // Helpers
   formatPrice(amount: number): string;
@@ -499,6 +519,12 @@ export function supplierDashboardPage(
     productImageDragging: false,
     deletingProductId: null,
 
+    analytics: null,
+    analyticsTimeframe: '6m',
+    analyticsLoading: false,
+    analyticsError: '',
+    analyticsLoaded: false,
+
     async init(): Promise<void> {
       if (this.activeTab === 'orders') {
         syncUrlQueryParam('status', this.queueStatusFilter, 'all');
@@ -512,6 +538,8 @@ export function supplierDashboardPage(
         await Promise.all([this.loadInventory(), this.loadOrdersQueue(false)]);
       } else if (this.activeTab === 'companies') {
         await this.loadCompanies();
+      } else if (this.activeTab === 'insights') {
+        await this.loadAnalytics();
       } else {
         await this.loadOrdersQueue(false);
       }
@@ -549,6 +577,9 @@ export function supplierDashboardPage(
             }
             if (this.companiesLoaded || this.activeTab === 'companies') {
               refreshes.push(this.loadCompanies(true));
+            }
+            if (this.analyticsLoaded || this.activeTab === 'insights') {
+              refreshes.push(this.loadAnalytics(true));
             }
             if (this.selectedCompany) {
               refreshes.push(this.loadCompanyOrders(true));
@@ -601,6 +632,9 @@ export function supplierDashboardPage(
             ) {
               refreshes.push(this.loadInventory(true));
             }
+            if ((this.analyticsLoaded || this.activeTab === 'insights') && !ordersChanged) {
+              refreshes.push(this.loadAnalytics(true));
+            }
             if (!ordersChanged && shouldToast) {
               toast.push('Inventory catalog updated.', 'info');
             }
@@ -642,6 +676,8 @@ export function supplierDashboardPage(
         if (this.selectedCompany) {
           refreshes.push(this.loadCompanyOrders(true));
         }
+      } else if (this.activeTab === 'insights') {
+        refreshes.push(this.loadAnalytics(true));
       } else if (this.activeTab === 'inventory') {
         refreshes.push(this.loadInventory(true));
       }
@@ -682,7 +718,7 @@ export function supplierDashboardPage(
           : `${base}/supplier`;
       if (tab === 'inventory') {
         targetUrl = `${base}/supplier/inventory`;
-      } else if (tab === 'companies' || tab === 'profile') {
+      } else if (tab === 'companies' || tab === 'insights' || tab === 'profile') {
         targetUrl = `${base}/supplier?tab=${tab}`;
       }
       const currentUrl = `${window.location.pathname}${window.location.search}`;
@@ -694,6 +730,8 @@ export function supplierDashboardPage(
         await this.loadOrdersQueue(false, this.queueLoaded);
       } else if (tab === 'companies') {
         await this.loadCompanies(this.companiesLoaded);
+      } else if (tab === 'insights') {
+        await this.loadAnalytics(this.analyticsLoaded);
       } else if (tab === 'inventory') {
         await this.loadInventory(this.inventoryLoaded);
       } else if (tab === 'profile') {
@@ -1477,7 +1515,11 @@ export function supplierDashboardPage(
         this.productModalOpen = false;
         suppressOwnSyncToast();
         broadcastSyncSignal('inventory');
-        await this.loadInventory(true);
+        const refreshJobs: Array<Promise<void>> = [this.loadInventory(true)];
+        if (this.analyticsLoaded || this.activeTab === 'insights') {
+          refreshJobs.push(this.loadAnalytics(true));
+        }
+        await Promise.all(refreshJobs);
         void syncController?.checkNow();
       } catch {
         toast.push('Network error while saving product.', 'error');
@@ -1543,6 +1585,112 @@ export function supplierDashboardPage(
       } finally {
         this.deletingProductId = null;
       }
+    },
+
+    async loadAnalytics(silent = false): Promise<void> {
+      if (!silent) {
+        this.analyticsLoading = true;
+        this.analyticsError = '';
+      }
+
+      try {
+        const res = await apiRequest<SupplierAnalyticsPayload>(
+          `/supplier/analytics?timeframe=${encodeURIComponent(this.analyticsTimeframe)}`
+        );
+        if (!res.success || !res.data) {
+          if (!silent) {
+            this.analyticsError = res.message ?? 'Unable to load supplier analytics.';
+          }
+          return;
+        }
+        this.analytics = res.data;
+        this.analyticsError = '';
+        this.analyticsLoaded = true;
+      } catch {
+        if (!silent) {
+          this.analyticsError = 'Network error while loading supplier analytics.';
+        }
+      } finally {
+        if (!silent) {
+          this.analyticsLoading = false;
+        }
+      }
+    },
+
+    async setAnalyticsTimeframe(timeframe: AnalyticsTimeframe): Promise<void> {
+      if (this.analyticsTimeframe === timeframe && this.analyticsLoaded) {
+        return;
+      }
+      this.analyticsTimeframe = timeframe;
+      await this.loadAnalytics(false);
+    },
+
+    monthlyBarWidth(value: number): string {
+      if (!this.analytics || this.analytics.monthly_trend.length === 0) {
+        return '0%';
+      }
+      const maxVal = Math.max(...this.analytics.monthly_trend.map((pt) => pt.total_revenue), 0);
+      return `${computeBarWidthPercent(value, maxVal)}%`;
+    },
+
+    categoryBarWidth(sharePercent: number): string {
+      return `${computeBarWidthPercent(sharePercent, 100)}%`;
+    },
+
+    formatAnalyticsQty(quantity: number, unitName: string, allowDecimal: boolean): string {
+      const unit = unitName || 'Unit';
+      if (allowDecimal || unit.toLowerCase() === 'kg') {
+        return `${quantity.toFixed(1)} ${unit}`;
+      }
+      return `${Math.round(quantity)} ${unit}`;
+    },
+
+    async editAnalyticsProduct(productId: number): Promise<void> {
+      if (!this.inventoryLoaded || this.products.length === 0) {
+        await this.loadInventory(false);
+      }
+      const product = this.products.find((p) => p.id === productId);
+      if (!product) {
+        window.Alpine.store('toast').push(
+          'Product could not be found in the current inventory list.',
+          'error'
+        );
+        return;
+      }
+      this.openEditProductModal(product);
+    },
+
+    async viewTopBuyerOrders(buyer: SupplierAnalyticsTopBuyer): Promise<void> {
+      await this.switchTab('companies');
+      if (!this.companiesLoaded || this.companies.length === 0) {
+        await this.loadCompanies(false);
+      }
+      const existing = this.companies.find((c) => c.id === buyer.user_id);
+      if (existing) {
+        await this.openCompanyDetails(existing);
+        return;
+      }
+      await this.openCompanyDetails({
+        id: buyer.user_id,
+        role: buyer.role === 'company' ? 'company' : 'customer',
+        company_name: buyer.company_name,
+        contact_name: buyer.contact_name,
+        display_name: buyer.display_name,
+        email: buyer.email,
+        phone: null,
+        location: buyer.location,
+        email_verified_at: null,
+        is_active: true,
+        total_orders: buyer.order_count,
+        pending_orders: 0,
+        received_orders: 0,
+        in_progress_orders: 0,
+        delivered_orders: buyer.delivered_count,
+        declined_orders: 0,
+        cancelled_orders: 0,
+        total_spend: buyer.total_revenue,
+        last_ordered_at: buyer.last_ordered_at,
+      });
     },
 
     formatPrice(amount: number): string {
