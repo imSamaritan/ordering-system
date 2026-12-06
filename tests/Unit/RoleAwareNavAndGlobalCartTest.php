@@ -26,10 +26,11 @@ final class RoleAwareNavAndGlobalCartTest extends TestCase
         $this->assertStringContainsString('data-nav-cart="mobile"', $layout);
         $this->assertStringContainsString('data-nav-storefront="mobile"', $layout);
 
-        $guardPattern = '/<template\s+x-if="!\$store\.auth\.user\s*\|\|\s*\$store\.auth\.user\.role\s*!==\s*\'supplier\'">/';
+        $guardPattern = '/<template\s+x-if="\$store\.auth\.ready\s*&&\s*\(!\$store\.auth\.user\s*\|\|\s*\$store\.auth\.user\.role\s*!==\s*\'supplier\'\)">/';
         $matches = [];
         preg_match_all($guardPattern, $layout, $matches);
-        $this->assertGreaterThanOrEqual(4, count($matches[0]), 'Desktop and mobile Storefront and Cart links must be hidden for supplier role.');
+        $this->assertGreaterThanOrEqual(4, count($matches[0]), 'Desktop and mobile Storefront and Cart links must wait for auth hydration and stay hidden for supplier role.');
+        $this->assertStringContainsString('id="app-initial-auth"', $layout);
     }
 
     public function testGlobalCartDrawerLivesInBaseLayoutAndNotDuplicatedInStorefront(): void
@@ -43,13 +44,15 @@ final class RoleAwareNavAndGlobalCartTest extends TestCase
         $this->assertStringContainsString('x-data="cartDrawer()"', $layout);
         $this->assertStringContainsString('data-global-cart-drawer="true"', $layout);
         $this->assertStringContainsString(
-            'x-show="$store.cart.isOpen && (!$store.auth.user || $store.auth.user.role !== \'supplier\')"',
+            'x-show="$store.cart.isOpen && $store.auth.ready && (!$store.auth.user || $store.auth.user.role !== \'supplier\')"',
             $layout
         );
         $this->assertStringContainsString(
             '($store.auth.user.role === \'customer\' || $store.auth.user.role === \'company\')',
             $layout
         );
+        $this->assertStringContainsString('data-cart-saved-lists="true"', $layout);
+        $this->assertStringContainsString('/dashboard?tab=templates', $layout);
 
         // Storefront template should no longer embed a duplicate cart dialog
         $this->assertStringNotContainsString('aria-label="Shopping Cart"', $home);

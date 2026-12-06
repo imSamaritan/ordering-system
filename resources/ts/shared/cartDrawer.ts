@@ -61,6 +61,8 @@ export interface CartDrawerComponent {
   submitOrder(): Promise<void>;
   loginUrl(): string;
   storefrontUrl(): string;
+  savedListsUrl(): string;
+  openSavedLists(event: Event): void;
 }
 
 export function cartDrawer(): CartDrawerComponent {
@@ -387,6 +389,21 @@ export function cartDrawer(): CartDrawerComponent {
 
     storefrontUrl(): string {
       return `${getBasePath()}/`;
+    },
+
+    savedListsUrl(): string {
+      return `${getBasePath()}/dashboard?tab=templates`;
+    },
+
+    openSavedLists(event: Event): void {
+      const cart = window.Alpine.store('cart');
+      cart.close();
+
+      const dashboardPath = `${getBasePath()}/dashboard`;
+      if (window.location.pathname === dashboardPath) {
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent('open-saved-lists-tab'));
+      }
     },
   };
 }

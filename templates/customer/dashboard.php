@@ -4,7 +4,7 @@
  */
 $base = $basePath ?? '';
 ?>
-<div x-data="customerDashboardPage" @open-email-reports-tab.window="setTab('email-reports')" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-5 sm:space-y-6">
+<div x-data="customerDashboardPage" @open-email-reports-tab.window="setTab('email-reports')" @open-saved-lists-tab.window="setTab('templates')" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-5 sm:space-y-6">
     <!-- Page Header -->
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>

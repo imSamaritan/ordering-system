@@ -34,6 +34,15 @@ import {
   findTemplateItemByProductId,
   type EditableTemplateItem,
 } from '../shared/templateProductPicker.js';
+import {
+  CUSTOMER_ACTIVE_TAB_STORAGE_KEY,
+  CUSTOMER_STATUS_FILTER_STORAGE_KEY,
+  loadPersistedOption,
+  savePersistedOption,
+  syncUrlQueryParam,
+  VALID_CUSTOMER_STATUS_FILTERS,
+  VALID_CUSTOMER_TABS,
+} from '../shared/viewState.js';
 import type {
   AnalyticsTimeframe,
   AnalyticsTopProduct,
@@ -328,8 +337,22 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     DEFAULT_CUSTOMER_PER_PAGE
   );
 
+  const initialTab = loadPersistedOption(
+    CUSTOMER_ACTIVE_TAB_STORAGE_KEY,
+    VALID_CUSTOMER_TABS,
+    'orders',
+    'tab'
+  );
+
+  const initialStatusFilter = loadPersistedOption(
+    CUSTOMER_STATUS_FILTER_STORAGE_KEY,
+    VALID_CUSTOMER_STATUS_FILTERS,
+    'all',
+    'status'
+  );
+
   return {
-    activeTab: 'orders',
+    activeTab: initialTab,
     orders: [],
     summary: { ...EMPTY_SUMMARY },
     statusCounts: { ...EMPTY_STATUS_COUNTS },
@@ -346,7 +369,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     orderNumberFilter: '',
     poNumberFilter: '',
     productSearchFilter: '',
-    statusFilter: 'all',
+    statusFilter: initialStatusFilter,
     sortBy: 'ordered_at',
     sortDir: 'desc',
     datePresets: DATE_PRESET_OPTIONS,
@@ -415,7 +438,25 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       window.addEventListener('template:saved', () => {
         void this.loadTemplates();
       });
-      await Promise.all([this.loadOrders(), this.loadTemplates()]);
+
+      syncUrlQueryParam('tab', this.activeTab, 'orders');
+      syncUrlQueryParam('status', this.statusFilter, 'all');
+
+      if (this.activeTab === 'email-reports') {
+        window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('email-reports-tab-activated'));
+        }, 0);
+      } else if (this.activeTab === 'profile') {
+        window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('profile-tab-activated'));
+        }, 0);
+      }
+
+      const initialLoads: Array<Promise<void>> = [this.loadOrders(), this.loadTemplates()];
+      if (this.activeTab === 'insights') {
+        initialLoads.push(this.loadAnalytics());
+      }
+      await Promise.all(initialLoads);
 
       const highlightOrder = (orderId: number): void => {
         if (!this.highlightedOrderIds.includes(orderId)) {
@@ -545,16 +586,25 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     },
 
     setTab(tab: 'orders' | 'templates' | 'insights' | 'email-reports' | 'profile'): void {
-      this.activeTab = tab;
-      if (tab === 'orders') {
+      const normalizedTab = (VALID_CUSTOMER_TABS as readonly string[]).includes(tab)
+        ? tab
+        : 'orders';
+      this.activeTab = normalizedTab;
+      savePersistedOption(CUSTOMER_ACTIVE_TAB_STORAGE_KEY, normalizedTab);
+      syncUrlQueryParam('tab', normalizedTab, 'orders');
+      if (normalizedTab === 'orders') {
         void this.loadOrders(true);
-      } else if (tab === 'templates') {
+      } else if (normalizedTab === 'templates') {
         void this.loadTemplates();
-      } else if (tab === 'insights' && this.analytics === null && !this.analyticsLoading) {
+      } else if (
+        normalizedTab === 'insights' &&
+        this.analytics === null &&
+        !this.analyticsLoading
+      ) {
         void this.loadAnalytics();
-      } else if (tab === 'email-reports') {
+      } else if (normalizedTab === 'email-reports') {
         window.dispatchEvent(new CustomEvent('email-reports-tab-activated'));
-      } else if (tab === 'profile') {
+      } else if (normalizedTab === 'profile') {
         window.dispatchEvent(new CustomEvent('profile-tab-activated'));
       }
     },
@@ -732,6 +782,14 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         toast.push('Start date cannot be later than end date.', 'error');
         return;
       }
+      const normalizedStatus = (VALID_CUSTOMER_STATUS_FILTERS as readonly string[]).includes(
+        this.statusFilter
+      )
+        ? this.statusFilter
+        : 'all';
+      this.statusFilter = normalizedStatus;
+      savePersistedOption(CUSTOMER_STATUS_FILTER_STORAGE_KEY, normalizedStatus);
+      syncUrlQueryParam('status', normalizedStatus, 'all');
       this.currentPage = 1;
       await this.loadOrders();
     },
@@ -744,6 +802,8 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.poNumberFilter = '';
       this.productSearchFilter = '';
       this.statusFilter = 'all';
+      savePersistedOption(CUSTOMER_STATUS_FILTER_STORAGE_KEY, 'all');
+      syncUrlQueryParam('status', 'all', 'all');
       this.sortBy = 'ordered_at';
       this.sortDir = 'desc';
       this.currentPage = 1;
@@ -760,10 +820,15 @@ export function customerDashboardPage(): CustomerDashboardComponent {
 
     async selectStatusFilter(status: string): Promise<void> {
       clearSearchDebounce();
-      if (this.statusFilter === status) {
+      const normalizedStatus = (VALID_CUSTOMER_STATUS_FILTERS as readonly string[]).includes(status)
+        ? status
+        : 'all';
+      savePersistedOption(CUSTOMER_STATUS_FILTER_STORAGE_KEY, normalizedStatus);
+      syncUrlQueryParam('status', normalizedStatus, 'all');
+      if (this.statusFilter === normalizedStatus) {
         return;
       }
-      this.statusFilter = status;
+      this.statusFilter = normalizedStatus;
       this.currentPage = 1;
       await this.loadOrders();
     },
@@ -842,6 +907,8 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       clearSearchDebounce();
       if (key === 'status') {
         this.statusFilter = 'all';
+        savePersistedOption(CUSTOMER_STATUS_FILTER_STORAGE_KEY, 'all');
+        syncUrlQueryParam('status', 'all', 'all');
       } else if (key === 'date_range') {
         this.dateFrom = '';
         this.dateTo = '';

@@ -23,6 +23,13 @@ import {
   getDeliveryUrgencyBadgeClass,
   getDeliveryUrgencyLabel,
 } from '../shared/orderProgress.js';
+import {
+  loadPersistedOption,
+  savePersistedOption,
+  SUPPLIER_QUEUE_STATUS_STORAGE_KEY,
+  syncUrlQueryParam,
+  VALID_SUPPLIER_QUEUE_STATUSES,
+} from '../shared/viewState.js';
 import type {
   Category,
   DeliverySchedulePreset,
@@ -404,6 +411,13 @@ export function supplierDashboardPage(
     suppressSyncToastUntil = Date.now() + 2500;
   };
 
+  const initialQueueStatus = loadPersistedOption(
+    SUPPLIER_QUEUE_STATUS_STORAGE_KEY,
+    VALID_SUPPLIER_QUEUE_STATUSES,
+    'all',
+    'status'
+  );
+
   return {
     activeTab: initialTab,
 
@@ -414,7 +428,7 @@ export function supplierDashboardPage(
     queueLoading: false,
     queueError: '',
     queueLoaded: false,
-    queueStatusFilter: 'all',
+    queueStatusFilter: initialQueueStatus,
     queueDeliverySchedule: 'all',
     queueDateFrom: '',
     queueDateTo: '',
@@ -482,6 +496,14 @@ export function supplierDashboardPage(
     deletingProductId: null,
 
     async init(): Promise<void> {
+      if (this.activeTab === 'orders') {
+        syncUrlQueryParam('status', this.queueStatusFilter, 'all');
+      } else if (this.activeTab === 'profile') {
+        window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('profile-tab-activated'));
+        }, 0);
+      }
+
       if (this.activeTab === 'inventory') {
         await Promise.all([this.loadInventory(), this.loadOrdersQueue(false)]);
       } else if (this.activeTab === 'companies') {
@@ -650,7 +672,10 @@ export function supplierDashboardPage(
     async switchTab(tab: SupplierTab): Promise<void> {
       this.activeTab = tab;
       const base = getBasePath();
-      let targetUrl = `${base}/supplier`;
+      let targetUrl =
+        this.queueStatusFilter !== 'all'
+          ? `${base}/supplier?status=${encodeURIComponent(this.queueStatusFilter)}`
+          : `${base}/supplier`;
       if (tab === 'inventory') {
         targetUrl = `${base}/supplier/inventory`;
       } else if (tab === 'companies' || tab === 'profile') {
@@ -752,7 +777,14 @@ export function supplierDashboardPage(
     },
 
     async selectQueueStatus(status: string): Promise<void> {
-      this.queueStatusFilter = status;
+      const normalized = (VALID_SUPPLIER_QUEUE_STATUSES as readonly string[]).includes(status)
+        ? status
+        : 'all';
+      this.queueStatusFilter = normalized;
+      savePersistedOption(SUPPLIER_QUEUE_STATUS_STORAGE_KEY, normalized);
+      if (this.activeTab === 'orders') {
+        syncUrlQueryParam('status', normalized, 'all');
+      }
       this.selectedQueueOrderIds = [];
       await this.loadOrdersQueue(true);
     },
@@ -776,6 +808,10 @@ export function supplierDashboardPage(
 
     async clearQueueFilters(): Promise<void> {
       this.queueStatusFilter = 'all';
+      savePersistedOption(SUPPLIER_QUEUE_STATUS_STORAGE_KEY, 'all');
+      if (this.activeTab === 'orders') {
+        syncUrlQueryParam('status', 'all', 'all');
+      }
       this.queueDeliverySchedule = 'all';
       this.queueDateFrom = '';
       this.queueDateTo = '';

@@ -112,5 +112,42 @@ describe('authStore', () => {
     await store.init();
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(store.user).toBeNull();
+    expect(store.ready).toBe(true);
+  });
+
+  it('starts with ready=false until init() resolves when no server-hydrated auth script exists', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ success: true, data: { authenticated: false, user: null } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const store = createAuthStore();
+    expect(store.ready).toBe(false);
+    expect(store.user).toBeNull();
+
+    await store.init();
+    expect(store.ready).toBe(true);
+    expect(store.user).toBeNull();
+  });
+
+  it('hydrates supplier user synchronously from #app-initial-auth so supplier nav renders without storefront/cart flash', () => {
+    const script = document.createElement('script');
+    script.id = 'app-initial-auth';
+    script.type = 'application/json';
+    script.textContent = JSON.stringify({
+      ...sampleCustomer,
+      id: 7,
+      role: 'supplier',
+      contact_name: 'Supplier Admin',
+    });
+    document.head.appendChild(script);
+
+    const store = createAuthStore();
+    expect(store.ready).toBe(true);
+    expect(store.user?.role).toBe('supplier');
+    expect(store.user?.id).toBe(7);
   });
 });

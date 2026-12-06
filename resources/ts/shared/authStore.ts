@@ -5,17 +5,47 @@ import type { CartStore } from './cartStore.js';
 export interface AuthStore {
   user: User | null;
   loading: boolean;
+  ready: boolean;
   init(): Promise<void>;
   logout(): Promise<void>;
+}
+
+function readInitialAuthUser(): User | null {
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  const el = document.getElementById('app-initial-auth');
+  if (!el || !el.textContent) {
+    return null;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(el.textContent);
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      'role' in parsed &&
+      typeof (parsed as { role?: unknown }).role === 'string'
+    ) {
+      return parsed as User;
+    }
+  } catch {
+    // Fall back to /auth/session hydration on malformed payload.
+  }
+
+  return null;
 }
 
 export function createAuthStore(): AuthStore {
   let initPromise: Promise<void> | null = null;
   let initialized = false;
+  const initialUser = readInitialAuthUser();
 
   return {
-    user: null,
+    user: initialUser,
     loading: false,
+    ready: initialUser !== null,
 
     async init(): Promise<void> {
       if (initialized) {
@@ -41,6 +71,7 @@ export function createAuthStore(): AuthStore {
           this.user = null;
           initialized = true;
         } finally {
+          this.ready = true;
           this.loading = false;
           initPromise = null;
         }
@@ -52,6 +83,7 @@ export function createAuthStore(): AuthStore {
     async logout(): Promise<void> {
       await apiRequest('/auth/logout', { method: 'POST' });
       this.user = null;
+      this.ready = true;
       initialized = false;
     },
   };

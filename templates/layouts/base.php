@@ -7,10 +7,13 @@
  * @var string $currencySymbol
  * @var string|null $title
  * @var string|null $pageScript
+ * @var array<string, mixed>|null $authUser
  */
 $pageTitle = isset($title) && $title !== '' ? "{$title} | {$appName}" : $appName;
 $assetBase = ($basePath ?? '') . '/assets';
 $base = $basePath ?? '';
+$initialAuthUser = isset($authUser) && is_array($authUser) ? $authUser : null;
+$isInitialSupplier = is_array($initialAuthUser) && (($initialAuthUser['role'] ?? null) === 'supplier');
 $publicAssetsDir = dirname(__DIR__, 2) . '/public/assets';
 $versionedAsset = static function (string $relativePath) use ($assetBase, $publicAssetsDir): string {
     $clean = ltrim($relativePath, '/');
@@ -31,6 +34,9 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
     <meta name="app-base-path" content="<?= htmlspecialchars($base, ENT_QUOTES, 'UTF-8') ?>">
     <meta name="app-currency" content="<?= htmlspecialchars($currency ?? 'ZAR', ENT_QUOTES, 'UTF-8') ?>">
     <meta name="app-currency-symbol" content="<?= htmlspecialchars($currencySymbol ?? 'R', ENT_QUOTES, 'UTF-8') ?>">
+    <?php if ($initialAuthUser !== null): ?>
+        <script id="app-initial-auth" type="application/json"><?= json_encode($initialAuthUser, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+    <?php endif; ?>
     <script>
         (function () {
             try {
@@ -62,7 +68,7 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
     >
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
             <a
-                href="<?= htmlspecialchars($base . '/', ENT_QUOTES, 'UTF-8') ?>"
+                href="<?= htmlspecialchars($base . ($isInitialSupplier ? '/supplier' : '/'), ENT_QUOTES, 'UTF-8') ?>"
                 :href="$store.auth.user && $store.auth.user.role === 'supplier' ? '<?= htmlspecialchars($base . '/supplier', ENT_QUOTES, 'UTF-8') ?>' : '<?= htmlspecialchars($base . '/', ENT_QUOTES, 'UTF-8') ?>'"
                 class="font-semibold text-base sm:text-lg tracking-tight truncate"
             >
@@ -71,7 +77,7 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
 
             <!-- Desktop Navigation -->
             <nav class="hidden md:flex items-center gap-5 text-sm font-medium shrink-0" aria-label="Main navigation">
-                <template x-if="!$store.auth.user || $store.auth.user.role !== 'supplier'">
+                <template x-if="$store.auth.ready && (!$store.auth.user || $store.auth.user.role !== 'supplier')">
                     <a
                         href="<?= htmlspecialchars($base . '/', ENT_QUOTES, 'UTF-8') ?>"
                         data-nav-storefront="desktop"
@@ -79,7 +85,7 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
                     >Storefront</a>
                 </template>
 
-                <template x-if="!$store.auth.user || $store.auth.user.role !== 'supplier'">
+                <template x-if="$store.auth.ready && (!$store.auth.user || $store.auth.user.role !== 'supplier')">
                     <button
                         type="button"
                         @click="$store.cart.toggle()"
@@ -133,7 +139,7 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
                     </div>
                 </template>
 
-                <template x-if="!$store.auth.user">
+                <template x-if="$store.auth.ready && !$store.auth.user">
                     <div class="flex items-center gap-3">
                         <a href="<?= htmlspecialchars($base . '/login', ENT_QUOTES, 'UTF-8') ?>" class="hover:text-emerald-200 transition-colors">Sign In</a>
                         <a href="<?= htmlspecialchars($base . '/register', ENT_QUOTES, 'UTF-8') ?>" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg transition-colors">Register</a>
@@ -178,7 +184,7 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
                     </svg>
                 </button>
 
-                <template x-if="!$store.auth.user || $store.auth.user.role !== 'supplier'">
+                <template x-if="$store.auth.ready && (!$store.auth.user || $store.auth.user.role !== 'supplier')">
                     <button
                         type="button"
                         @click="mobileMenuOpen = false; $store.cart.toggle()"
@@ -226,7 +232,7 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
             class="md:hidden border-t border-emerald-800 bg-emerald-950/95 backdrop-blur-xs px-4 py-3 space-y-1.5 text-sm font-medium"
             aria-label="Mobile navigation"
         >
-            <template x-if="!$store.auth.user || $store.auth.user.role !== 'supplier'">
+            <template x-if="$store.auth.ready && (!$store.auth.user || $store.auth.user.role !== 'supplier')">
                 <a
                     href="<?= htmlspecialchars($base . '/', ENT_QUOTES, 'UTF-8') ?>"
                     @click="mobileMenuOpen = false"
@@ -284,7 +290,7 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
                 </div>
             </div>
 
-            <template x-if="!$store.auth.user">
+            <template x-if="$store.auth.ready && !$store.auth.user">
                 <div class="pt-2 mt-2 border-t border-emerald-800 grid grid-cols-2 gap-2">
                     <a
                         href="<?= htmlspecialchars($base . '/login', ENT_QUOTES, 'UTF-8') ?>"
@@ -328,7 +334,7 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
     <!-- Global Slide-Over Cart & Checkout Drawer -->
     <div
         x-data="cartDrawer()"
-        x-show="$store.cart.isOpen && (!$store.auth.user || $store.auth.user.role !== 'supplier')"
+        x-show="$store.cart.isOpen && $store.auth.ready && (!$store.auth.user || $store.auth.user.role !== 'supplier')"
         x-cloak
         @keydown.escape.window="$store.cart.close()"
         data-global-cart-drawer="true"
@@ -399,14 +405,30 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
                         <p class="text-stone-500 dark:text-stone-400 text-sm">
                             Your cart is currently empty. Add fresh produce items to begin an order.
                         </p>
-                        <a
-                            href="<?= htmlspecialchars($base . '/', ENT_QUOTES, 'UTF-8') ?>"
-                            :href="storefrontUrl()"
-                            @click="$store.cart.close()"
-                            class="inline-flex items-center justify-center rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-4 py-2 text-xs font-semibold transition-colors"
-                        >
-                            Browse Storefront
-                        </a>
+                        <div class="flex flex-wrap items-center justify-center gap-2">
+                            <a
+                                href="<?= htmlspecialchars($base . '/', ENT_QUOTES, 'UTF-8') ?>"
+                                :href="storefrontUrl()"
+                                @click="$store.cart.close()"
+                                class="inline-flex items-center justify-center rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-4 py-2 text-xs font-semibold transition-colors"
+                            >
+                                Browse Storefront
+                            </a>
+                            <template x-if="$store.auth.user && ($store.auth.user.role === 'customer' || $store.auth.user.role === 'company')">
+                                <a
+                                    href="<?= htmlspecialchars($base . '/dashboard?tab=templates', ENT_QUOTES, 'UTF-8') ?>"
+                                    :href="savedListsUrl()"
+                                    @click="openSavedLists($event)"
+                                    data-cart-saved-lists="true"
+                                    class="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 px-4 py-2 text-xs font-semibold transition-colors"
+                                >
+                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                                    </svg>
+                                    <span>Saved Lists</span>
+                                </a>
+                            </template>
+                        </div>
                     </div>
                 </template>
 

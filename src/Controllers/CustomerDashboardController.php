@@ -48,6 +48,7 @@ final class CustomerDashboardController
         return $this->view->render($response, 'customer/dashboard.php', [
             'title' => 'Customer Dashboard',
             'pageScript' => 'pages/customerDashboard.js',
+            'authUser' => $request->getAttribute('auth_user'),
         ]);
     }
 

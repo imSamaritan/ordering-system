@@ -83,6 +83,7 @@ final class SupplierDashboardController
             'title' => 'Supplier Portal',
             'pageScript' => 'pages/supplierDashboard.js',
             'initialTab' => $initialTab,
+            'authUser' => $request->getAttribute('auth_user'),
         ]);
     }
 
@@ -98,6 +99,7 @@ final class SupplierDashboardController
             'title' => 'Supplier Orders Invoices',
             'pageScript' => 'pages/supplierInvoices.js',
             'initialInvoiceTab' => $initialInvoiceTab,
+            'authUser' => $request->getAttribute('auth_user'),
         ]);
     }
 
@@ -113,6 +115,7 @@ final class SupplierDashboardController
             'title' => 'Supplier Email Reports',
             'pageScript' => 'pages/supplierEmailReports.js',
             'initialEmailStatus' => $initialEmailStatus,
+            'authUser' => $request->getAttribute('auth_user'),
         ]);
     }
 
@@ -122,6 +125,7 @@ final class SupplierDashboardController
             'title' => 'Supplier Inventory Management',
             'pageScript' => 'pages/supplierDashboard.js',
             'initialTab' => 'inventory',
+            'authUser' => $request->getAttribute('auth_user'),
         ]);
     }
 
