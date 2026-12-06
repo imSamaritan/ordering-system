@@ -439,8 +439,13 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         void this.loadTemplates();
       });
 
+      if (this.activeTab !== 'orders') {
+        syncUrlQueryParam('status', '', '');
+      }
       syncUrlQueryParam('tab', this.activeTab, 'orders');
-      syncUrlQueryParam('status', this.statusFilter, 'all');
+      if (this.activeTab === 'orders') {
+        syncUrlQueryParam('status', this.statusFilter, 'all');
+      }
 
       if (this.activeTab === 'email-reports') {
         window.setTimeout(() => {
@@ -591,8 +596,12 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         : 'orders';
       this.activeTab = normalizedTab;
       savePersistedOption(CUSTOMER_ACTIVE_TAB_STORAGE_KEY, normalizedTab);
+      if (normalizedTab !== 'orders') {
+        syncUrlQueryParam('status', '', '');
+      }
       syncUrlQueryParam('tab', normalizedTab, 'orders');
       if (normalizedTab === 'orders') {
+        syncUrlQueryParam('status', this.statusFilter, 'all');
         void this.loadOrders(true);
       } else if (normalizedTab === 'templates') {
         void this.loadTemplates();
@@ -789,7 +798,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         : 'all';
       this.statusFilter = normalizedStatus;
       savePersistedOption(CUSTOMER_STATUS_FILTER_STORAGE_KEY, normalizedStatus);
-      syncUrlQueryParam('status', normalizedStatus, 'all');
+      if (this.activeTab === 'orders') {
+        syncUrlQueryParam('status', normalizedStatus, 'all');
+      }
       this.currentPage = 1;
       await this.loadOrders();
     },
@@ -803,7 +814,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.productSearchFilter = '';
       this.statusFilter = 'all';
       savePersistedOption(CUSTOMER_STATUS_FILTER_STORAGE_KEY, 'all');
-      syncUrlQueryParam('status', 'all', 'all');
+      if (this.activeTab === 'orders') {
+        syncUrlQueryParam('status', 'all', 'all');
+      }
       this.sortBy = 'ordered_at';
       this.sortDir = 'desc';
       this.currentPage = 1;
@@ -824,7 +837,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         ? status
         : 'all';
       savePersistedOption(CUSTOMER_STATUS_FILTER_STORAGE_KEY, normalizedStatus);
-      syncUrlQueryParam('status', normalizedStatus, 'all');
+      if (this.activeTab === 'orders') {
+        syncUrlQueryParam('status', normalizedStatus, 'all');
+      }
       if (this.statusFilter === normalizedStatus) {
         return;
       }
@@ -908,7 +923,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       if (key === 'status') {
         this.statusFilter = 'all';
         savePersistedOption(CUSTOMER_STATUS_FILTER_STORAGE_KEY, 'all');
-        syncUrlQueryParam('status', 'all', 'all');
+        if (this.activeTab === 'orders') {
+          syncUrlQueryParam('status', 'all', 'all');
+        }
       } else if (key === 'date_range') {
         this.dateFrom = '';
         this.dateTo = '';
