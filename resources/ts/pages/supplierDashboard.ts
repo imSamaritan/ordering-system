@@ -16,11 +16,20 @@ import {
   type DatePresetId,
   type DatePresetOption,
 } from '../shared/datePresets.js';
+import {
+  buildOrderProgress,
+  canDownloadPackingSlip,
+  getDeliveryUrgency,
+  getDeliveryUrgencyBadgeClass,
+  getDeliveryUrgencyLabel,
+} from '../shared/orderProgress.js';
 import type {
   Category,
   DeliverySchedulePreset,
+  DeliveryUrgency,
   Order,
   OrderItem,
+  OrderProgressSummary,
   OrderSortDir,
   OrderStatus,
   OrdersPagination,
@@ -376,6 +385,13 @@ export interface SupplierDashboardComponent {
   statusLabel(status: string): string;
   statusBadgeClass(status: string): string;
   transitionButtonClass(status: OrderStatus): string;
+  readonly activeOrderProgress: OrderProgressSummary | null;
+  deliveryUrgency(order: Order | null | undefined): DeliveryUrgency | null;
+  deliveryUrgencyLabel(order: Order | null | undefined): string;
+  deliveryUrgencyBadgeClass(order: Order | null | undefined): string;
+  canDownloadPackingSlip(order: Order | null | undefined): boolean;
+  packingSlipUrl(orderId: number): string;
+  downloadPackingSlip(order: Order | null | undefined): void;
 }
 
 export function supplierDashboardPage(
@@ -1556,6 +1572,37 @@ export function supplierDashboardPage(
         default:
           return 'bg-amber-600 hover:bg-amber-500 text-white';
       }
+    },
+
+    get activeOrderProgress(): OrderProgressSummary | null {
+      return this.activeOrder ? buildOrderProgress(this.activeOrder) : null;
+    },
+
+    deliveryUrgency(order: Order | null | undefined): DeliveryUrgency | null {
+      return getDeliveryUrgency(order);
+    },
+
+    deliveryUrgencyLabel(order: Order | null | undefined): string {
+      return getDeliveryUrgencyLabel(getDeliveryUrgency(order));
+    },
+
+    deliveryUrgencyBadgeClass(order: Order | null | undefined): string {
+      return getDeliveryUrgencyBadgeClass(getDeliveryUrgency(order));
+    },
+
+    canDownloadPackingSlip(order: Order | null | undefined): boolean {
+      return canDownloadPackingSlip(order);
+    },
+
+    packingSlipUrl(orderId: number): string {
+      return `${getBasePath()}/api/v1/supplier/orders/${orderId}/packing-slip`;
+    },
+
+    downloadPackingSlip(order: Order | null | undefined): void {
+      if (!order || !canDownloadPackingSlip(order)) {
+        return;
+      }
+      window.location.assign(`${getBasePath()}/api/v1/supplier/orders/${order.id}/packing-slip`);
     },
   };
 }

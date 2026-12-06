@@ -15,9 +15,11 @@ import {
   type LiveSyncStatus,
   type SupplierSyncPayload,
 } from '../shared/liveSync.js';
+import { buildOrderProgress } from '../shared/orderProgress.js';
 import type {
   Order,
   OrderItem,
+  OrderProgressSummary,
   OrderSortDir,
   OrdersPagination,
   SupplierInvoiceTab,
@@ -167,6 +169,7 @@ export interface SupplierInvoicesComponent {
   formatQty(item: OrderItem): string;
   statusLabel(status: string): string;
   statusBadgeClass(status: string): string;
+  readonly activeOrderProgress: OrderProgressSummary | null;
 }
 
 export function supplierInvoicesPage(
@@ -581,6 +584,10 @@ export function supplierInvoicesPage(
         default:
           return 'bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:border-stone-700';
       }
+    },
+
+    get activeOrderProgress(): OrderProgressSummary | null {
+      return this.activeOrder ? buildOrderProgress(this.activeOrder) : null;
     },
   };
 }

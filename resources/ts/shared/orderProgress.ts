@@ -1,9 +1,16 @@
 import type {
+  DeliveryUrgency,
   Order,
   OrderProgressStep,
   OrderProgressSummary,
   OrderStatusHistoryEntry,
 } from '../types/index.js';
+
+const OPEN_FULFILLMENT_STATUSES: ReadonlySet<Order['status']> = new Set([
+  'pending',
+  'received',
+  'in_progress',
+]);
 
 const LINEAR_STEPS: ReadonlyArray<{
   key: OrderProgressStep['key'];
@@ -122,4 +129,97 @@ export function buildOrderProgress(order: Order): OrderProgressSummary {
     terminalTimestamp: null,
     terminalNote: null,
   };
+}
+
+/**
+ * Packing slips are only available for active fulfillment stages
+ * (`pending`, `received`, `in_progress`). Final-stage orders
+ * (`delivered`, `declined`, `cancelled`) do not expose packing slips.
+ */
+export function canDownloadPackingSlip(order: Pick<Order, 'status'> | null | undefined): boolean {
+  if (!order) {
+    return false;
+  }
+  return OPEN_FULFILLMENT_STATUSES.has(order.status);
+}
+
+function parseYmdToUtcMs(ymd: string): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd.trim());
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return date.getTime();
+}
+
+/**
+ * Classifies delivery urgency for open orders (`pending`, `received`, `in_progress`)
+ * that have a valid `requested_delivery_date` (`YYYY-MM-DD`).
+ */
+export function getDeliveryUrgency(
+  order: Pick<Order, 'status' | 'requested_delivery_date'> | null | undefined,
+  todayYmd?: string
+): DeliveryUrgency | null {
+  if (!order || !OPEN_FULFILLMENT_STATUSES.has(order.status)) {
+    return null;
+  }
+
+  const requestedDate = order.requested_delivery_date?.trim() ?? '';
+  if (!requestedDate) {
+    return null;
+  }
+
+  const deliveryMs = parseYmdToUtcMs(requestedDate);
+  const todayMs = parseYmdToUtcMs(todayYmd ?? getLocalTodayDateString());
+  if (deliveryMs === null || todayMs === null) {
+    return null;
+  }
+
+  const diffDays = Math.round((deliveryMs - todayMs) / 86_400_000);
+  if (diffDays < 0) {
+    return 'overdue';
+  }
+  if (diffDays === 0) {
+    return 'today';
+  }
+  if (diffDays === 1) {
+    return 'tomorrow';
+  }
+  return null;
+}
+
+export function getDeliveryUrgencyLabel(urgency: DeliveryUrgency | null): string {
+  switch (urgency) {
+    case 'overdue':
+      return 'Overdue';
+    case 'today':
+      return 'Due Today';
+    case 'tomorrow':
+      return 'Due Tomorrow';
+    default:
+      return '';
+  }
+}
+
+export function getDeliveryUrgencyBadgeClass(urgency: DeliveryUrgency | null): string {
+  switch (urgency) {
+    case 'overdue':
+      return 'bg-red-100 text-red-800 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-900';
+    case 'today':
+      return 'bg-amber-100 text-amber-900 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900';
+    case 'tomorrow':
+      return 'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-900';
+    default:
+      return '';
+  }
 }

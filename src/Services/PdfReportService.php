@@ -308,4 +308,225 @@ final class PdfReportService
 </html>
 HTML;
     }
+
+    /**
+     * Renders a blind single-order Packing Slip PDF (binary string) using Dompdf.
+     * Deliberately omits all prices and currency totals for warehouse picking/packing.
+     *
+     * @param array<string, mixed> $order Order detail with nested 'customer' and 'items'
+     * @param array<string, mixed> $meta
+     */
+    public function generatePackingSlipPdf(array $order, array $meta = []): string
+    {
+        $html = $this->renderPackingSlipHtml($order, $meta);
+
+        $options = new Options();
+        $options->set('defaultFont', 'DejaVu Sans');
+        $options->set('isHtml5ParserEnabled', true);
+        $options->set('isRemoteEnabled', false);
+
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+
+        return (string) $dompdf->output();
+    }
+
+    /**
+     * Builds self-contained HTML for a blind warehouse Packing Slip (no prices).
+     *
+     * @param array<string, mixed> $order
+     * @param array<string, mixed> $meta
+     */
+    public function renderPackingSlipHtml(array $order, array $meta = []): string
+    {
+        $e = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+
+        $resolvedTz = Timezone::resolve($this->timezone);
+        $defaultGeneratedAt = (new DateTimeImmutable('now', new DateTimeZone($resolvedTz)))->format('Y-m-d H:i')
+            . ' ' . Timezone::label($resolvedTz);
+        $generatedAt = (string) ($meta['generated_at'] ?? $defaultGeneratedAt);
+
+        $orderNumber = (string) ($order['order_number'] ?? '');
+        $status = (string) ($order['status'] ?? 'pending');
+        $statusLabel = match ($status) {
+            'in_progress' => 'In Progress',
+            default => ucfirst($status),
+        };
+        $badgeClass = match ($status) {
+            'in_progress' => 'badge-progress',
+            'received' => 'badge-received',
+            default => 'badge-pending',
+        };
+
+        /** @var array<string, mixed> $customer */
+        $customer = is_array($order['customer'] ?? null) ? $order['customer'] : [];
+        $companyName = trim((string) ($customer['company_name'] ?? ''));
+        $contactName = trim((string) ($customer['contact_name'] ?? ''));
+        $displayCustomer = $companyName !== ''
+            ? ($contactName !== '' && strcasecmp($companyName, $contactName) !== 0
+                ? "{$companyName} ({$contactName})"
+                : $companyName)
+            : ($contactName !== '' ? $contactName : 'Customer');
+
+        $poNumber = trim((string) ($order['po_number'] ?? ''));
+        $requestedDeliveryDate = trim((string) ($order['requested_delivery_date'] ?? ''));
+        $notes = trim((string) ($order['notes'] ?? ''));
+
+        $poRow = $poNumber !== ''
+            ? '<tr><td class="label">PO Number:</td><td><strong>' . $e($poNumber) . '</strong></td></tr>'
+            : '';
+        $deliveryRow = $requestedDeliveryDate !== ''
+            ? '<tr><td class="label">Requested Delivery:</td><td><strong>' . $e($requestedDeliveryDate) . '</strong></td></tr>'
+            : '';
+
+        /** @var list<array<string, mixed>> $items */
+        $items = is_array($order['items'] ?? null) ? $order['items'] : [];
+        $itemRowsHtml = '';
+        $lineNumber = 0;
+
+        foreach ($items as $item) {
+            $lineNumber++;
+            $productName = (string) ($item['product_name_snapshot'] ?? '');
+            $unitName = trim((string) ($item['unit_name_snapshot'] ?? ''));
+            $qtyRaw = (float) ($item['quantity'] ?? 0);
+            $qtyFormatted = rtrim(rtrim(number_format($qtyRaw, 2, '.', ''), '0'), '.');
+            if ($qtyFormatted === '' || $qtyFormatted === '-0') {
+                $qtyFormatted = '0';
+            }
+
+            $qtyDisplay = $unitName !== '' ? "{$qtyFormatted} {$unitName}" : $qtyFormatted;
+
+            $itemRowsHtml .= <<<HTML
+<tr>
+    <td class="chk-cell"><span class="pick-box"></span></td>
+    <td class="line-num">{$lineNumber}</td>
+    <td class="item-name">{$e($productName)}</td>
+    <td class="qty-cell">{$e($qtyDisplay)}</td>
+</tr>
+HTML;
+        }
+
+        if ($itemRowsHtml === '') {
+            $itemRowsHtml = '<tr><td colspan="4" class="empty-cell">No items on this order.</td></tr>';
+        }
+
+        $notesBlock = $notes !== ''
+            ? '<div class="notes-box"><div class="notes-title">Delivery &amp; Packing Notes</div><div class="notes-body">' . nl2br($e($notes)) . '</div></div>'
+            : '';
+
+        $totalLines = count($items);
+        $lineLabel = $totalLines === 1 ? '1 line item' : "{$totalLines} line items";
+
+        return <<<HTML
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Packing Slip - {$e($orderNumber)}</title>
+<style>
+    @page { margin: 18mm 15mm 18mm 15mm; }
+    body { font-family: 'DejaVu Sans', sans-serif; color: #1c1917; font-size: 10px; line-height: 1.45; margin: 0; }
+    .header { border-bottom: 2px solid #047857; padding-bottom: 10px; margin-bottom: 14px; }
+    .header-table { width: 100%; border-collapse: collapse; }
+    .header-table td { vertical-align: top; }
+    .brand { font-size: 15px; font-weight: bold; color: #047857; letter-spacing: 0.3px; }
+    .doc-title { font-size: 13px; font-weight: bold; color: #1c1917; margin-top: 2px; text-transform: uppercase; letter-spacing: 0.6px; }
+    .meta-right { text-align: right; font-size: 9px; color: #57534e; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 10px; font-size: 8.5px; font-weight: bold; text-transform: uppercase; margin-top: 4px; }
+    .badge-progress { background: #dbeafe; color: #1e40af; }
+    .badge-received { background: #fef3c7; color: #92400e; }
+    .badge-pending { background: #e7e5e4; color: #44403c; }
+    .info-card { width: 100%; border-collapse: collapse; margin-bottom: 14px; border: 1px solid #d6d3d1; background: #fafaf9; }
+    .info-card td { padding: 7px 10px; vertical-align: top; }
+    .kv-table { width: 100%; border-collapse: collapse; }
+    .kv-table td { padding: 3px 4px; font-size: 9.5px; border: none; }
+    .kv-table .label { width: 130px; color: #57534e; font-weight: bold; }
+    .items-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; border: 1px solid #d6d3d1; }
+    .items-table th { background: #f5f5f4; color: #44403c; font-size: 9px; text-transform: uppercase; letter-spacing: 0.4px; padding: 7px 8px; border-bottom: 1.5px solid #d6d3d1; text-align: left; }
+    .items-table td { padding: 8px; border-bottom: 1px solid #e7e5e4; font-size: 10px; vertical-align: middle; }
+    .items-table th.chk-col, .items-table td.chk-cell { width: 42px; text-align: center; }
+    .items-table th.num-col, .items-table td.line-num { width: 32px; text-align: center; color: #78716c; font-size: 9px; }
+    .items-table th.qty-col, .items-table td.qty-cell { width: 140px; text-align: right; font-weight: bold; color: #1c1917; }
+    .item-name { font-weight: 600; color: #1c1917; }
+    .pick-box { display: inline-block; width: 13px; height: 13px; border: 1.5px solid #44403c; border-radius: 2px; background: #ffffff; }
+    .empty-cell { text-align: center; color: #78716c; padding: 16px; }
+    .summary-bar { text-align: right; font-size: 9.5px; font-weight: bold; color: #44403c; margin-bottom: 14px; }
+    .notes-box { border: 1px solid #fde68a; background: #fffbeb; padding: 9px 11px; margin-bottom: 16px; border-radius: 3px; }
+    .notes-title { font-size: 8.5px; font-weight: bold; text-transform: uppercase; color: #92400e; margin-bottom: 3px; }
+    .notes-body { font-size: 9.5px; color: #451a03; }
+    .signoff-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    .signoff-table td { width: 50%; padding: 10px 12px 6px 0; vertical-align: bottom; font-size: 9px; color: #57534e; }
+    .sig-line { border-bottom: 1px solid #a8a29e; height: 22px; margin-bottom: 4px; }
+    .footer { margin-top: 20px; border-top: 1px solid #e7e5e4; padding-top: 6px; font-size: 8px; color: #78716c; text-align: center; }
+</style>
+</head>
+<body>
+    <div class="header">
+        <table class="header-table">
+            <tr>
+                <td>
+                    <div class="brand">{$e($this->appName)}</div>
+                    <div class="doc-title">Packing Slip</div>
+                </td>
+                <td class="meta-right">
+                    <div><strong>Printed:</strong> {$e($generatedAt)}</div>
+                    <div><span class="badge {$badgeClass}">{$e($statusLabel)}</span></div>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <table class="info-card">
+        <tr>
+            <td>
+                <table class="kv-table">
+                    <tr><td class="label">Company / Customer:</td><td><strong>{$e($displayCustomer)}</strong></td></tr>
+                    <tr><td class="label">Order Invoice #:</td><td><strong>{$e($orderNumber)}</strong></td></tr>
+                    {$poRow}
+                    {$deliveryRow}
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <table class="items-table">
+        <thead>
+            <tr>
+                <th class="chk-col">Packed</th>
+                <th class="num-col">#</th>
+                <th>Item</th>
+                <th class="qty-col">Quantity &amp; Unit</th>
+            </tr>
+        </thead>
+        <tbody>
+            {$itemRowsHtml}
+        </tbody>
+    </table>
+
+    <div class="summary-bar">Total Items to Pack: {$e($lineLabel)}</div>
+
+    {$notesBlock}
+
+    <table class="signoff-table">
+        <tr>
+            <td>
+                <div class="sig-line"></div>
+                <strong>Packed By</strong> &amp; Date / Time
+            </td>
+            <td>
+                <div class="sig-line"></div>
+                <strong>Received By</strong> &amp; Signature
+            </td>
+        </tr>
+    </table>
+
+    <div class="footer">
+        {$e($this->appName)} &middot; Warehouse Packing Slip (No Prices) &middot; Order {$e($orderNumber)}
+    </div>
+</body>
+</html>
+HTML;
+    }
 }

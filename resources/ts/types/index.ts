@@ -131,6 +131,8 @@ export interface Order {
 
 export type OrderProgressStepState = 'completed' | 'current' | 'upcoming';
 
+export type DeliveryUrgency = 'overdue' | 'today' | 'tomorrow';
+
 export interface OrderProgressStep {
   key: 'pending' | 'received' | 'in_progress' | 'delivered';
   label: string;

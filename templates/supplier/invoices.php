@@ -370,6 +370,102 @@ $supplierSubtitle = 'Review finalized order invoices across Delivered, Declined,
                             <div class="text-lg font-bold text-emerald-900 dark:text-emerald-400 font-mono" x-text="formatPrice(activeOrder.total_amount)"></div>
                         </div>
 
+                        <!-- 4-Step Visual Fulfillment Progress Stepper -->
+                        <template x-if="activeOrderProgress">
+                            <div
+                                data-order-progress-stepper="true"
+                                class="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-950/50 p-3.5 sm:p-4 space-y-3"
+                            >
+                                <div class="flex items-center justify-between gap-2">
+                                    <h3 class="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                                        Fulfillment Progress
+                                    </h3>
+                                    <span
+                                        x-show="activeOrderProgress.terminalStatus"
+                                        class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold border"
+                                        :class="activeOrderProgress.terminalStatus === 'declined'
+                                            ? 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800/80'
+                                            : 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'"
+                                        x-text="activeOrderProgress.terminalLabel"
+                                    ></span>
+                                </div>
+
+                                <ol class="grid grid-cols-2 sm:grid-cols-4 gap-3 relative" aria-label="Order fulfillment progress">
+                                    <template x-for="(step, idx) in activeOrderProgress.steps" :key="step.key">
+                                        <li class="relative flex flex-col items-start sm:items-center sm:text-center gap-1.5">
+                                            <div
+                                                x-show="idx < activeOrderProgress.steps.length - 1"
+                                                aria-hidden="true"
+                                                class="hidden sm:block absolute top-3.5 left-[calc(50%+1rem)] right-[calc(-50%+1rem)] h-0.5 rounded-full transition-colors"
+                                                :class="idx < activeOrderProgress.completedConnectors
+                                                    ? 'bg-emerald-600 dark:bg-emerald-500'
+                                                    : 'bg-stone-200 dark:bg-stone-700'"
+                                            ></div>
+
+                                            <div class="flex items-center gap-2 sm:flex-col sm:gap-1.5">
+                                                <span
+                                                    class="relative z-10 w-7 h-7 rounded-full inline-flex items-center justify-center text-xs font-bold border-2 transition-colors shrink-0"
+                                                    :class="{
+                                                        'bg-emerald-600 border-emerald-600 text-white dark:bg-emerald-500 dark:border-emerald-500': step.state === 'completed',
+                                                        'bg-white dark:bg-stone-900 border-emerald-600 dark:border-emerald-400 text-emerald-700 dark:text-emerald-300 ring-4 ring-emerald-500/15': step.state === 'current',
+                                                        'bg-white dark:bg-stone-900 border-stone-300 dark:border-stone-700 text-stone-400 dark:text-stone-500': step.state === 'upcoming'
+                                                    }"
+                                                >
+                                                    <template x-if="step.state === 'completed'">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                                                        </svg>
+                                                    </template>
+                                                    <template x-if="step.state !== 'completed'">
+                                                        <span x-text="idx + 1"></span>
+                                                    </template>
+                                                </span>
+                                                <div class="min-w-0">
+                                                    <div
+                                                        class="text-xs font-semibold leading-tight"
+                                                        :class="{
+                                                            'text-emerald-900 dark:text-emerald-300': step.state === 'completed' || step.state === 'current',
+                                                            'text-stone-400 dark:text-stone-500': step.state === 'upcoming'
+                                                        }"
+                                                        x-text="step.label"
+                                                    ></div>
+                                                    <div
+                                                        x-show="step.timestamp"
+                                                        class="text-[10px] font-mono text-stone-500 dark:text-stone-400 mt-0.5 leading-tight"
+                                                        x-text="step.timestamp"
+                                                    ></div>
+                                                </div>
+                                            </div>
+                                        </li>
+                                    </template>
+                                </ol>
+
+                                <template x-if="activeOrderProgress.terminalStatus">
+                                    <div
+                                        data-order-terminal-banner="true"
+                                        class="rounded-lg border px-3 py-2 text-xs space-y-0.5"
+                                        :class="activeOrderProgress.terminalStatus === 'declined'
+                                            ? 'bg-red-50/80 border-red-200 text-red-800 dark:bg-red-950/50 dark:border-red-900/80 dark:text-red-200'
+                                            : 'bg-slate-100/80 border-slate-300 text-slate-800 dark:bg-slate-800/70 dark:border-slate-700 dark:text-slate-200'"
+                                    >
+                                        <div class="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                                            <span x-text="activeOrderProgress.terminalLabel"></span>
+                                            <span
+                                                x-show="activeOrderProgress.terminalTimestamp"
+                                                class="font-mono text-[11px] font-normal opacity-80"
+                                                x-text="activeOrderProgress.terminalTimestamp"
+                                            ></span>
+                                        </div>
+                                        <p
+                                            x-show="activeOrderProgress.terminalNote"
+                                            class="text-[11px] opacity-90"
+                                            x-text="activeOrderProgress.terminalNote"
+                                        ></p>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+
                         <template x-if="activeOrder.customer">
                             <div class="rounded-lg bg-stone-50 dark:bg-stone-800/70 border border-stone-200 dark:border-stone-700 px-3.5 py-2.5 text-xs text-stone-700 dark:text-stone-300 space-y-0.5 break-words">
                                 <div class="font-semibold text-stone-900 dark:text-stone-100" x-text="activeOrder.customer.company_name || activeOrder.customer.contact_name"></div>

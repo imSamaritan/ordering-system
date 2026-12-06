@@ -71,19 +71,19 @@ flowchart LR
 
 ---
 
-### Phase 27 — Visual Fulfillment Progress Stepper, Delivery Urgency Badges & Printable Packing Slips (PDF)
+### Phase 27 — Visual Fulfillment Progress Stepper, Delivery Urgency Badges & Blind Packing Slips (PDF) *(Completed)*
 
-**Why it matters:** Warehouse staff and delivery drivers need clear visual fulfillment progress, immediate visibility into overdue/same-day deliveries, and a printable Packing Slip / Delivery Note per order.
+**Why it matters:** Warehouse staff and delivery drivers need clear visual fulfillment progress, immediate visibility into overdue/same-day deliveries, and a blind printable Packing Slip (no prices) for active orders.
 
 - **[MODIFY] [`resources/ts/shared/orderProgress.ts`](resources/ts/shared/orderProgress.ts):**
-  - Add `getDeliveryUrgency(order: Order, todayYmd?: string)` returning `'overdue'`, `'today'`, `'tomorrow'`, or `null` for open orders with `requested_delivery_date`.
+  - Added `getDeliveryUrgency(order, todayYmd?)` returning `'overdue'`, `'today'`, `'tomorrow'`, or `null` for open orders (`pending`, `received`, `in_progress`) with `requested_delivery_date`, plus `canDownloadPackingSlip(order)`.
 - **[MODIFY] [`src/Services/PdfReportService.php`](src/Services/PdfReportService.php), [`src/Controllers/ReportController.php`](src/Controllers/ReportController.php) & [`config/routes.php`](config/routes.php):**
-  - Register `GET /api/v1/supplier/orders/{id:[0-9]+}/packing-slip`.
-  - Add `PdfReportService::generatePackingSlipPdf(array $order, array $meta = []): string` rendering an A4 Dompdf Packing Slip / Delivery Note with buyer details, PO #, Requested Delivery Date, Customer Notes, line items with pick/pack checkboxes, ZAR total, and delivery sign-off lines.
-- **[MODIFY] [`templates/supplier/dashboard.php`](templates/supplier/dashboard.php) & [`resources/ts/pages/supplierDashboard.ts`](resources/ts/pages/supplierDashboard.ts):**
-  - Embed the shared 4-step **Visual Fulfillment Progress Stepper** (`buildOrderProgress(activeOrder)`) in the Supplier Order Detail modal.
-  - Render **Delivery Urgency Badges** on Orders Queue rows, Company Orders rows, mobile cards, and the modal header.
-  - Add **"Download Packing Slip (PDF)"** in the Order Detail modal footer.
+  - Registered `GET /api/v1/supplier/orders/{id:[0-9]+}/packing-slip` (supplier-only, allowed strictly for `pending`, `received`, and `in_progress`; returns `422` for `delivered`, `declined`, and `cancelled`).
+  - Added `PdfReportService::generatePackingSlipPdf(array $order, array $meta = []): string` rendering a blind A4 Dompdf Packing Slip with Company/Customer name, Order Invoice #, PO # (if applied), Requested Delivery Date (if applied), Customer Notes, line items with pick/pack checkboxes and quantities/units (no prices), and warehouse sign-off lines.
+- **[MODIFY] [`templates/supplier/dashboard.php`](templates/supplier/dashboard.php), [`resources/ts/pages/supplierDashboard.ts`](resources/ts/pages/supplierDashboard.ts), [`templates/supplier/invoices.php`](templates/supplier/invoices.php) & [`resources/ts/pages/supplierInvoices.ts`](resources/ts/pages/supplierInvoices.ts):**
+  - Embedded the shared 4-step **Visual Fulfillment Progress Stepper** (`buildOrderProgress(activeOrder)`) in both the `/supplier` Order Detail modal and the `/supplier/orders/invoices` Invoice Detail modal.
+  - Rendered **Delivery Urgency Badges** on Orders Queue rows, Company Orders rows, mobile cards, and the modal header.
+  - Added **"Download Packing Slip (PDF)"** in the Order Detail modal footer and as a quick-download shortcut icon on open order rows/cards.
 
 ---
 

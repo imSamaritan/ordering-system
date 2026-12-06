@@ -22,6 +22,12 @@ final class ReportController
         'cancelled',
     ];
 
+    private const PACKING_SLIP_ALLOWED_STATUSES = [
+        'pending',
+        'received',
+        'in_progress',
+    ];
+
     public function __construct(
         private readonly OrderRepository $orderRepository,
         private readonly PdfReportService $pdfReportService
@@ -340,6 +346,48 @@ final class ReportController
             ->withHeader('Content-Type', 'text/csv; charset=UTF-8')
             ->withHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
             ->withHeader('Content-Length', (string) strlen($csvContent))
+            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
+            ->withStatus(200);
+    }
+
+    /**
+     * Generates a blind warehouse Packing Slip PDF for an open supplier order
+     * (Pending, Received, or In Progress only; no prices shown).
+     *
+     * @param array<string, string> $args
+     */
+    public function supplierPackingSlipPdf(Request $request, Response $response, array $args): Response
+    {
+        $orderId = (int) ($args['id'] ?? 0);
+        if ($orderId <= 0) {
+            return ResponseHelper::error($response, 'Invalid order ID.', 400);
+        }
+
+        $order = $this->orderRepository->findOrderDetailForSupplier($orderId);
+        if ($order === null) {
+            return ResponseHelper::error($response, 'Order not found.', 404);
+        }
+
+        $status = (string) ($order['status'] ?? '');
+        if (!in_array($status, self::PACKING_SLIP_ALLOWED_STATUSES, true)) {
+            return ResponseHelper::error(
+                $response,
+                'Packing slips are only available for open orders (Pending, Received, or In Progress).',
+                422
+            );
+        }
+
+        $pdfBytes = $this->pdfReportService->generatePackingSlipPdf($order);
+        $rawOrderNumber = (string) ($order['order_number'] ?? ('order-' . $orderId));
+        $safeOrderNumber = preg_replace('/[^A-Za-z0-9\-_]/', '-', $rawOrderNumber) ?: ('order-' . $orderId);
+        $filename = 'packing-slip-' . $safeOrderNumber . '.pdf';
+
+        $response->getBody()->write($pdfBytes);
+
+        return $response
+            ->withHeader('Content-Type', 'application/pdf')
+            ->withHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
+            ->withHeader('Content-Length', (string) strlen($pdfBytes))
             ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
             ->withStatus(200);
     }

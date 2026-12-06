@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildOrderProgress,
+  canDownloadPackingSlip,
+  getDeliveryUrgency,
+  getDeliveryUrgencyBadgeClass,
+  getDeliveryUrgencyLabel,
   getLocalTodayDateString,
 } from '../../resources/ts/shared/orderProgress.js';
 import type { Order } from '../../resources/ts/types/index.js';
@@ -227,5 +231,65 @@ describe('orderProgress helpers', () => {
       'upcoming',
       'upcoming',
     ]);
+  });
+
+  it('classifies delivery urgency for open orders and ignores final-stage orders', () => {
+    const today = '2026-12-06';
+
+    expect(
+      getDeliveryUrgency(
+        makeOrder({ status: 'pending', requested_delivery_date: '2026-12-05' }),
+        today
+      )
+    ).toBe('overdue');
+    expect(
+      getDeliveryUrgency(
+        makeOrder({ status: 'received', requested_delivery_date: '2026-12-06' }),
+        today
+      )
+    ).toBe('today');
+    expect(
+      getDeliveryUrgency(
+        makeOrder({ status: 'in_progress', requested_delivery_date: '2026-12-07' }),
+        today
+      )
+    ).toBe('tomorrow');
+    expect(
+      getDeliveryUrgency(
+        makeOrder({ status: 'pending', requested_delivery_date: '2026-12-08' }),
+        today
+      )
+    ).toBeNull();
+    expect(
+      getDeliveryUrgency(makeOrder({ status: 'pending', requested_delivery_date: null }), today)
+    ).toBeNull();
+
+    // Final-stage orders never show urgency badges even if date is in the past
+    for (const status of ['delivered', 'declined', 'cancelled'] as const) {
+      expect(
+        getDeliveryUrgency(makeOrder({ status, requested_delivery_date: '2026-12-01' }), today)
+      ).toBeNull();
+    }
+
+    expect(getDeliveryUrgencyLabel('overdue')).toBe('Overdue');
+    expect(getDeliveryUrgencyLabel('today')).toBe('Due Today');
+    expect(getDeliveryUrgencyLabel('tomorrow')).toBe('Due Tomorrow');
+    expect(getDeliveryUrgencyLabel(null)).toBe('');
+    expect(getDeliveryUrgencyBadgeClass('overdue')).toContain('bg-red-100');
+    expect(getDeliveryUrgencyBadgeClass('today')).toContain('bg-amber-100');
+    expect(getDeliveryUrgencyBadgeClass('tomorrow')).toContain('bg-sky-100');
+    expect(getDeliveryUrgencyBadgeClass(null)).toBe('');
+  });
+
+  it('allows packing slip download strictly for pending, received, and in_progress orders', () => {
+    expect(canDownloadPackingSlip(makeOrder({ status: 'pending' }))).toBe(true);
+    expect(canDownloadPackingSlip(makeOrder({ status: 'received' }))).toBe(true);
+    expect(canDownloadPackingSlip(makeOrder({ status: 'in_progress' }))).toBe(true);
+
+    expect(canDownloadPackingSlip(makeOrder({ status: 'delivered' }))).toBe(false);
+    expect(canDownloadPackingSlip(makeOrder({ status: 'declined' }))).toBe(false);
+    expect(canDownloadPackingSlip(makeOrder({ status: 'cancelled' }))).toBe(false);
+    expect(canDownloadPackingSlip(null)).toBe(false);
+    expect(canDownloadPackingSlip(undefined)).toBe(false);
   });
 });
