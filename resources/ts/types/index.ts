@@ -173,6 +173,8 @@ export interface SupplierCompanyCard {
 
 export interface SupplierCompaniesSummary {
   total_companies: number;
+  active_companies?: number;
+  suspended_companies?: number;
   total_orders: number;
   pending_orders: number;
   in_progress_orders: number;
@@ -185,7 +187,14 @@ export interface SupplierInventorySummary {
   active: number;
   inactive: number;
   low_stock: number;
+  out_of_stock: number;
 }
+
+export type InventoryStockFilter = 'all' | 'low_stock' | 'out_of_stock';
+export type InventorySortBy = 'category' | 'description' | 'unit_price' | 'stock_quantity';
+export type BuyerRoleFilter = 'all' | 'company' | 'customer';
+export type BuyerActivityFilter = 'all' | 'pending' | 'active' | 'inactive';
+export type BuyerSortBy = 'orders' | 'spend' | 'name' | 'last_ordered' | 'pending';
 
 export type SupplierTab = 'orders' | 'companies' | 'insights' | 'inventory' | 'profile';
 

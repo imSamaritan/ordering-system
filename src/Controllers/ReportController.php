@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Repositories\OrderRepository;
+use App\Repositories\ProductRepository;
 use App\Repositories\UserRepository;
 use App\Services\PdfReportService;
 use App\Support\ResponseHelper;
@@ -67,7 +68,8 @@ final class ReportController
     public function __construct(
         private readonly OrderRepository $orderRepository,
         private readonly PdfReportService $pdfReportService,
-        private readonly ?UserRepository $userRepository = null
+        private readonly ?UserRepository $userRepository = null,
+        private readonly ?ProductRepository $productRepository = null
     ) {
     }
 
@@ -922,6 +924,95 @@ final class ReportController
                 'buyer_search' => $buyerSearch,
             ],
         ];
+    }
+
+    /**
+     * Streams an RFC 4180 Inventory Catalog CSV for the supplier portal,
+     * honoring active category, status, stock_filter, search, and sort parameters.
+     */
+    public function supplierProductsCsv(Request $request, Response $response): Response
+    {
+        if ($this->productRepository === null) {
+            return ResponseHelper::error($response, 'Inventory repository is unavailable.', 500);
+        }
+
+        $query = $request->getQueryParams();
+        $category = isset($query['category']) ? (string) $query['category'] : null;
+        $search = isset($query['search']) ? (string) $query['search'] : null;
+        $status = isset($query['status']) ? (string) $query['status'] : null;
+        $stockFilter = isset($query['stock_filter']) && trim((string) $query['stock_filter']) !== ''
+            ? strtolower(trim((string) $query['stock_filter']))
+            : 'all';
+        $sortBy = isset($query['sort_by']) && trim((string) $query['sort_by']) !== ''
+            ? strtolower(trim((string) $query['sort_by']))
+            : 'category';
+        $sortDir = isset($query['sort_dir']) && trim((string) $query['sort_dir']) !== ''
+            ? strtolower(trim((string) $query['sort_dir']))
+            : 'asc';
+
+        $errors = [];
+        if (!in_array($stockFilter, ['all', 'low_stock', 'out_of_stock'], true)) {
+            $errors['stock_filter'] = 'Invalid stock filter. Allowed: all, low_stock, out_of_stock.';
+        }
+        if (!in_array($sortBy, ['category', 'description', 'unit_price', 'stock_quantity'], true)) {
+            $errors['sort_by'] = 'Invalid sort column. Allowed: category, description, unit_price, stock_quantity.';
+        }
+        if (!in_array($sortDir, ['asc', 'desc'], true)) {
+            $errors['sort_dir'] = 'Invalid sort direction. Allowed: asc, desc.';
+        }
+        if ($errors !== []) {
+            return ResponseHelper::error($response, 'Invalid inventory CSV filter parameters.', 422, $errors);
+        }
+
+        $products = $this->productRepository->findAllProductsForSupplier(
+            $category,
+            $search,
+            $status,
+            $stockFilter,
+            $sortBy,
+            $sortDir
+        );
+
+        /** @var list<list<string>> $rows */
+        $rows = [[
+            'SKU',
+            'Description',
+            'Category',
+            'Unit',
+            'Unit Price (ZAR)',
+            'Stock Quantity',
+            'Stock Level',
+            'Status',
+        ]];
+
+        foreach ($products as $product) {
+            $qty = (float) ($product['stock_quantity'] ?? 0);
+            $allowDecimal = (bool) ($product['allow_decimal'] ?? false);
+            $qtyText = $allowDecimal ? number_format($qty, 1, '.', '') : (string) ((int) round($qty));
+            $stockLevel = $qty <= 0.0 ? 'Out of Stock' : ($qty <= 10.0 ? 'Low Stock' : 'In Stock');
+
+            $rows[] = [
+                $this->sanitizeCsvText((string) ($product['sku'] ?? '')),
+                $this->sanitizeCsvText((string) ($product['description'] ?? '')),
+                $this->sanitizeCsvText((string) ($product['category_name'] ?? '')),
+                $this->sanitizeCsvText((string) ($product['unit_name'] ?? 'Unit')),
+                number_format((float) ($product['unit_price'] ?? 0), 2, '.', ''),
+                $qtyText,
+                $stockLevel,
+                (bool) ($product['is_active'] ?? false) ? 'Active' : 'Inactive',
+            ];
+        }
+
+        $csvBody = "\xEF\xBB\xBF" . $this->encodeCsvRows($rows);
+        $filename = 'inventory-catalog-' . date('Y-m-d') . '.csv';
+
+        $response->getBody()->write($csvBody);
+
+        return $response
+            ->withStatus(200)
+            ->withHeader('Content-Type', 'text/csv; charset=utf-8')
+            ->withHeader('Content-Disposition', 'attachment; filename="' . $filename . '"')
+            ->withHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 
     /**

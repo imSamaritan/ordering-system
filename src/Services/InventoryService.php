@@ -17,29 +17,57 @@ final class InventoryService
      *   products: list<array<string, mixed>>,
      *   categories: list<array<string, mixed>>,
      *   units: list<array<string, mixed>>,
-     *   summary: array{total: int, active: int, inactive: int, low_stock: int}
+     *   summary: array{total: int, active: int, inactive: int, low_stock: int, out_of_stock: int}
      * }
      */
     public function listInventory(
         ?string $categorySlug = null,
         ?string $search = null,
-        ?string $activeFilter = null
+        ?string $activeFilter = null,
+        ?string $stockFilter = null,
+        ?string $sortBy = null,
+        ?string $sortDir = null
     ): array {
-        $products = $this->productRepository->findAllProductsForSupplier($categorySlug, $search, $activeFilter);
+        $baseProducts = $this->productRepository->findAllProductsForSupplier(
+            $categorySlug,
+            $search,
+            $activeFilter,
+            'all',
+            $sortBy,
+            $sortDir
+        );
+
+        $normalizedStock = $stockFilter !== null ? strtolower(trim($stockFilter)) : 'all';
+        $products = $normalizedStock === 'all' || $normalizedStock === ''
+            ? $baseProducts
+            : $this->productRepository->findAllProductsForSupplier(
+                $categorySlug,
+                $search,
+                $activeFilter,
+                $normalizedStock,
+                $sortBy,
+                $sortDir
+            );
+
         $categories = $this->productRepository->findActiveCategories();
         $units = $this->productRepository->findAllUnits();
 
         $activeCount = 0;
         $inactiveCount = 0;
         $lowStockCount = 0;
-        foreach ($products as $product) {
+        $outOfStockCount = 0;
+        foreach ($baseProducts as $product) {
             if ($product['is_active']) {
                 $activeCount++;
             } else {
                 $inactiveCount++;
             }
-            if ((float) $product['stock_quantity'] <= 10.0) {
+            $qty = (float) $product['stock_quantity'];
+            if ($qty <= 10.0) {
                 $lowStockCount++;
+            }
+            if ($qty <= 0.0) {
+                $outOfStockCount++;
             }
         }
 
@@ -48,10 +76,11 @@ final class InventoryService
             'categories' => $categories,
             'units' => $units,
             'summary' => [
-                'total' => count($products),
+                'total' => count($baseProducts),
                 'active' => $activeCount,
                 'inactive' => $inactiveCount,
                 'low_stock' => $lowStockCount,
+                'out_of_stock' => $outOfStockCount,
             ],
         ];
     }

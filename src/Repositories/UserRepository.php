@@ -108,10 +108,32 @@ final class UserRepository
      *
      * @return list<array<string, mixed>>
      */
-    public function findBuyerAccountsWithOrderStats(?string $search = null): array
-    {
-        $where = ["u.role IN ('customer', 'company')"];
+    public function findBuyerAccountsWithOrderStats(
+        ?string $search = null,
+        ?string $roleFilter = null,
+        ?string $activityFilter = null,
+        ?string $sortBy = null,
+        ?string $sortDir = null
+    ): array {
+        $normalizedRole = $roleFilter !== null ? strtolower(trim($roleFilter)) : 'all';
+        if ($normalizedRole === 'company') {
+            $where = ["u.role = 'company'"];
+        } elseif ($normalizedRole === 'customer') {
+            $where = ["u.role = 'customer'"];
+        } else {
+            $where = ["u.role IN ('customer', 'company')"];
+        }
         $params = [];
+
+        $normalizedActivity = $activityFilter !== null ? strtolower(trim($activityFilter)) : 'all';
+        $having = '';
+        if ($normalizedActivity === 'active') {
+            $where[] = 'u.is_active = 1';
+        } elseif ($normalizedActivity === 'inactive') {
+            $where[] = 'u.is_active = 0';
+        } elseif ($normalizedActivity === 'pending') {
+            $having = ' HAVING pending_orders > 0';
+        }
 
         $normalizedSearch = $search !== null ? trim($search) : '';
         if ($normalizedSearch !== '') {
@@ -123,6 +145,17 @@ final class UserRepository
             $params[] = $like;
             $params[] = $like;
         }
+
+        $sortByKey = $sortBy !== null ? strtolower(trim($sortBy)) : 'orders';
+        $direction = ($sortDir !== null && strtolower(trim($sortDir)) === 'asc') ? 'ASC' : 'DESC';
+
+        $orderBy = match ($sortByKey) {
+            'spend' => "total_spend {$direction}, total_orders DESC, COALESCE(u.company_name, u.contact_name) ASC",
+            'name' => "COALESCE(NULLIF(TRIM(u.company_name), ''), u.contact_name) {$direction}, u.id ASC",
+            'last_ordered' => "(MAX(o.ordered_at) IS NULL) ASC, last_ordered_at {$direction}, total_orders DESC",
+            'pending' => "pending_orders {$direction}, total_orders DESC, COALESCE(u.company_name, u.contact_name) ASC",
+            default => "total_orders {$direction}, COALESCE(u.company_name, u.contact_name) ASC",
+        };
 
         $sql = 'SELECT
                     u.id,
@@ -147,7 +180,7 @@ final class UserRepository
                 LEFT JOIN orders o ON o.user_id = u.id
                 WHERE ' . implode(' AND ', $where) . '
                 GROUP BY u.id, u.role, u.company_name, u.contact_name, u.email, u.phone, u.location, u.email_verified_at, u.is_active
-                ORDER BY total_orders DESC, COALESCE(u.company_name, u.contact_name) ASC';
+                ' . $having . ' ORDER BY ' . $orderBy;
 
         $rows = $this->db->query($sql, ...$params)->fetchAll();
 
@@ -157,6 +190,29 @@ final class UserRepository
         }
 
         return $result;
+    }
+
+    /**
+     * Toggles active/suspended status for a buyer account (strictly scoped to customer/company roles).
+     */
+    public function setUserActiveStatus(int $userId, bool $isActive): bool
+    {
+        $exists = $this->db->query(
+            "SELECT id FROM users WHERE id = %i AND role IN ('customer', 'company') LIMIT 1",
+            $userId
+        )->fetchSingle();
+
+        if ($exists === false || $exists === null) {
+            return false;
+        }
+
+        $this->db->query(
+            "UPDATE users SET is_active = %i, updated_at = NOW() WHERE id = %i AND role IN ('customer', 'company')",
+            $isActive ? 1 : 0,
+            $userId
+        );
+
+        return true;
     }
 
     /**

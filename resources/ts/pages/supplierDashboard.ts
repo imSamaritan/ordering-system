@@ -33,9 +33,14 @@ import {
 } from '../shared/viewState.js';
 import type {
   AnalyticsTimeframe,
+  BuyerActivityFilter,
+  BuyerRoleFilter,
+  BuyerSortBy,
   Category,
   DeliverySchedulePreset,
   DeliveryUrgency,
+  InventorySortBy,
+  InventoryStockFilter,
   Order,
   OrderItem,
   OrderProgressSummary,
@@ -71,6 +76,11 @@ interface SupplierCompaniesPayload {
 interface CompanyOrdersPayload {
   company: SupplierCompanyCard;
   orders: Order[];
+}
+
+interface CompanyStatusMutationPayload {
+  message: string;
+  company: SupplierCompanyCard;
 }
 
 interface OrderDetailPayload {
@@ -218,6 +228,7 @@ const EMPTY_INVENTORY_SUMMARY: SupplierInventorySummary = {
   active: 0,
   inactive: 0,
   low_stock: 0,
+  out_of_stock: 0,
 };
 
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
@@ -287,6 +298,11 @@ export interface SupplierDashboardComponent {
   companiesError: string;
   companiesLoaded: boolean;
   companySearch: string;
+  companyRoleFilter: BuyerRoleFilter;
+  companyActivityFilter: BuyerActivityFilter;
+  companySortBy: BuyerSortBy;
+  companySortDir: OrderSortDir;
+  togglingCompanyId: number | null;
 
   // Selected Company Orders drawer/panel state
   selectedCompany: SupplierCompanyCard | null;
@@ -323,6 +339,15 @@ export interface SupplierDashboardComponent {
   productSearch: string;
   productCategoryFilter: string;
   productStatusFilter: string;
+  productStockFilter: InventoryStockFilter;
+  productSortBy: InventorySortBy;
+  productSortDir: OrderSortDir;
+
+  // Quick inline stock & price edit state
+  inlineEditProductId: number | null;
+  inlineEditPrice: string;
+  inlineEditStock: string;
+  savingInlineProductId: number | null;
 
   // Add/Edit Product modal state
   productModalOpen: boolean;
@@ -372,6 +397,8 @@ export interface SupplierDashboardComponent {
 
   // Companies methods
   loadCompanies(silent?: boolean): Promise<void>;
+  clearCompanyFilters(): Promise<void>;
+  toggleCompanyActive(company: SupplierCompanyCard): Promise<void>;
   openCompanyDetails(company: SupplierCompanyCard): Promise<void>;
   closeCompanyDetails(): void;
   loadCompanyOrders(silent?: boolean): Promise<void>;
@@ -384,6 +411,12 @@ export interface SupplierDashboardComponent {
 
   // Inventory CRUD methods
   loadInventory(silent?: boolean): Promise<void>;
+  setProductStockFilter(filter: InventoryStockFilter): Promise<void>;
+  toggleProductSortDir(): Promise<void>;
+  startInlineProductEdit(product: Product): void;
+  cancelInlineProductEdit(): void;
+  saveInlineProductEdit(product: Product): Promise<void>;
+  downloadInventoryCsv(): void;
   openCreateProductModal(): void;
   openEditProductModal(product: Product): void;
   closeProductModal(): void;
@@ -477,6 +510,11 @@ export function supplierDashboardPage(
     companiesError: '',
     companiesLoaded: false,
     companySearch: '',
+    companyRoleFilter: 'all',
+    companyActivityFilter: 'all',
+    companySortBy: 'orders',
+    companySortDir: 'desc',
+    togglingCompanyId: null,
 
     selectedCompany: null,
     companyOrders: [],
@@ -509,6 +547,13 @@ export function supplierDashboardPage(
     productSearch: '',
     productCategoryFilter: 'all',
     productStatusFilter: 'all',
+    productStockFilter: 'all',
+    productSortBy: 'category',
+    productSortDir: 'asc',
+    inlineEditProductId: null,
+    inlineEditPrice: '',
+    inlineEditStock: '',
+    savingInlineProductId: null,
 
     productModalOpen: false,
     productForm: createEmptyProductForm(),
@@ -1057,6 +1102,14 @@ export function supplierDashboardPage(
       if (this.companySearch.trim() !== '') {
         params.set('search', this.companySearch.trim());
       }
+      if (this.companyRoleFilter !== 'all') {
+        params.set('role', this.companyRoleFilter);
+      }
+      if (this.companyActivityFilter !== 'all') {
+        params.set('activity', this.companyActivityFilter);
+      }
+      params.set('sort_by', this.companySortBy);
+      params.set('sort_dir', this.companySortBy === 'name' ? 'asc' : this.companySortDir);
       const qs = params.toString();
       const path = qs !== '' ? `/supplier/companies?${qs}` : '/supplier/companies';
 
@@ -1090,6 +1143,61 @@ export function supplierDashboardPage(
         if (!silent) {
           this.companiesLoading = false;
         }
+      }
+    },
+
+    async clearCompanyFilters(): Promise<void> {
+      this.companySearch = '';
+      this.companyRoleFilter = 'all';
+      this.companyActivityFilter = 'all';
+      this.companySortBy = 'orders';
+      this.companySortDir = 'desc';
+      await this.loadCompanies();
+    },
+
+    async toggleCompanyActive(company: SupplierCompanyCard): Promise<void> {
+      if (this.togglingCompanyId !== null) {
+        return;
+      }
+      const nextActive = !company.is_active;
+      const actionLabel = nextActive ? 'reactivate' : 'suspend';
+      const detail = nextActive
+        ? 'They will be able to sign in and place new orders again.'
+        : 'They will be blocked from signing in and placing new orders until reactivated.';
+      if (
+        !window.confirm(
+          `Are you sure you want to ${actionLabel} "${company.display_name}"? ${detail}`
+        )
+      ) {
+        return;
+      }
+
+      this.togglingCompanyId = company.id;
+      const toast = window.Alpine.store('toast');
+
+      try {
+        const res = await apiRequest<CompanyStatusMutationPayload>(
+          `/supplier/companies/${company.id}/status`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ is_active: nextActive }),
+          }
+        );
+
+        if (!res.success || !res.data?.company) {
+          toast.push(res.message ?? 'Could not update buyer account status.', 'error');
+          return;
+        }
+
+        toast.push(res.data.message, 'success');
+        if (this.selectedCompany && this.selectedCompany.id === company.id) {
+          this.selectedCompany = res.data.company;
+        }
+        await this.loadCompanies(true);
+      } catch {
+        toast.push('Network error while updating buyer account status.', 'error');
+      } finally {
+        this.togglingCompanyId = null;
       }
     },
 
@@ -1293,9 +1401,14 @@ export function supplierDashboardPage(
       if (this.productStatusFilter !== 'all') {
         params.set('status', this.productStatusFilter);
       }
+      if (this.productStockFilter !== 'all') {
+        params.set('stock_filter', this.productStockFilter);
+      }
       if (this.productSearch.trim() !== '') {
         params.set('search', this.productSearch.trim());
       }
+      params.set('sort_by', this.productSortBy);
+      params.set('sort_dir', this.productSortDir);
       const qs = params.toString();
       const path = qs !== '' ? `/supplier/products?${qs}` : '/supplier/products';
 
@@ -1323,6 +1436,98 @@ export function supplierDashboardPage(
           this.inventoryLoading = false;
         }
       }
+    },
+
+    async setProductStockFilter(filter: InventoryStockFilter): Promise<void> {
+      this.productStockFilter = this.productStockFilter === filter ? 'all' : filter;
+      await this.loadInventory();
+    },
+
+    async toggleProductSortDir(): Promise<void> {
+      this.productSortDir = this.productSortDir === 'asc' ? 'desc' : 'asc';
+      await this.loadInventory();
+    },
+
+    startInlineProductEdit(product: Product): void {
+      this.inlineEditProductId = product.id;
+      this.inlineEditPrice = product.unit_price.toFixed(2);
+      this.inlineEditStock = String(product.stock_quantity);
+    },
+
+    cancelInlineProductEdit(): void {
+      this.inlineEditProductId = null;
+      this.inlineEditPrice = '';
+      this.inlineEditStock = '';
+    },
+
+    async saveInlineProductEdit(product: Product): Promise<void> {
+      if (this.savingInlineProductId !== null) {
+        return;
+      }
+
+      const toast = window.Alpine.store('toast');
+      const parsedPrice = Number(this.inlineEditPrice);
+      const parsedStock = Number(this.inlineEditStock);
+
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 999999.99) {
+        toast.push('Enter a valid non-negative ZAR price.', 'error');
+        return;
+      }
+      if (!Number.isFinite(parsedStock) || parsedStock < 0 || parsedStock > 999999.99) {
+        toast.push('Enter a valid non-negative stock quantity.', 'error');
+        return;
+      }
+
+      this.savingInlineProductId = product.id;
+      try {
+        const res = await apiRequest<ProductMutationPayload>(`/supplier/products/${product.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            unit_price: parsedPrice,
+            stock_quantity: parsedStock,
+          }),
+        });
+
+        if (!res.success || !res.data?.product) {
+          toast.push(res.message ?? 'Could not update product price and stock.', 'error');
+          return;
+        }
+
+        toast.push(`Updated ${res.data.product.description}.`, 'success');
+        this.cancelInlineProductEdit();
+        suppressOwnSyncToast();
+        broadcastSyncSignal('inventory');
+        const refreshJobs: Array<Promise<void>> = [this.loadInventory(true)];
+        if (this.analyticsLoaded || this.activeTab === 'insights') {
+          refreshJobs.push(this.loadAnalytics(true));
+        }
+        await Promise.all(refreshJobs);
+        void syncController?.checkNow();
+      } catch {
+        toast.push('Network error while saving inline product edit.', 'error');
+      } finally {
+        this.savingInlineProductId = null;
+      }
+    },
+
+    downloadInventoryCsv(): void {
+      const params = new URLSearchParams();
+      if (this.productCategoryFilter !== 'all') {
+        params.set('category', this.productCategoryFilter);
+      }
+      if (this.productStatusFilter !== 'all') {
+        params.set('status', this.productStatusFilter);
+      }
+      if (this.productStockFilter !== 'all') {
+        params.set('stock_filter', this.productStockFilter);
+      }
+      if (this.productSearch.trim() !== '') {
+        params.set('search', this.productSearch.trim());
+      }
+      params.set('sort_by', this.productSortBy);
+      params.set('sort_dir', this.productSortDir);
+
+      window.location.assign(`${getBasePath()}/api/v1/supplier/products/csv?${params.toString()}`);
     },
 
     openCreateProductModal(): void {

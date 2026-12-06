@@ -67,6 +67,40 @@ final class SupplierDashboardController
         'all',
     ];
 
+    private const VALID_STOCK_FILTERS = [
+        'all',
+        'low_stock',
+        'out_of_stock',
+    ];
+
+    private const VALID_PRODUCT_SORT_BY = [
+        'category',
+        'description',
+        'unit_price',
+        'stock_quantity',
+    ];
+
+    private const VALID_BUYER_ROLES = [
+        'all',
+        'company',
+        'customer',
+    ];
+
+    private const VALID_BUYER_ACTIVITIES = [
+        'all',
+        'pending',
+        'active',
+        'inactive',
+    ];
+
+    private const VALID_BUYER_SORT_BY = [
+        'orders',
+        'spend',
+        'name',
+        'last_ordered',
+        'pending',
+    ];
+
     public function __construct(
         private readonly UserRepository $userRepository,
         private readonly OrderRepository $orderRepository,
@@ -493,14 +527,51 @@ final class SupplierDashboardController
     {
         $query = $request->getQueryParams();
         $search = isset($query['search']) ? trim((string) $query['search']) : null;
+        $role = isset($query['role']) && trim((string) $query['role']) !== ''
+            ? strtolower(trim((string) $query['role']))
+            : 'all';
+        $activity = isset($query['activity']) && trim((string) $query['activity']) !== ''
+            ? strtolower(trim((string) $query['activity']))
+            : 'all';
+        $sortBy = isset($query['sort_by']) && trim((string) $query['sort_by']) !== ''
+            ? strtolower(trim((string) $query['sort_by']))
+            : 'orders';
+        $sortDir = isset($query['sort_dir']) && trim((string) $query['sort_dir']) !== ''
+            ? strtolower(trim((string) $query['sort_dir']))
+            : ($sortBy === 'name' ? 'asc' : 'desc');
 
-        $companies = $this->userRepository->findBuyerAccountsWithOrderStats($search);
+        $errors = [];
+        if (!in_array($role, self::VALID_BUYER_ROLES, true)) {
+            $errors['role'] = 'Invalid role filter. Allowed: all, company, customer.';
+        }
+        if (!in_array($activity, self::VALID_BUYER_ACTIVITIES, true)) {
+            $errors['activity'] = 'Invalid activity filter. Allowed: all, pending, active, inactive.';
+        }
+        if (!in_array($sortBy, self::VALID_BUYER_SORT_BY, true)) {
+            $errors['sort_by'] = 'Invalid sort column. Allowed: orders, spend, name, last_ordered, pending.';
+        }
+        if (!in_array($sortDir, ['asc', 'desc'], true)) {
+            $errors['sort_dir'] = 'Invalid sort direction. Allowed: asc, desc.';
+        }
+        if ($errors !== []) {
+            return ResponseHelper::error($response, 'Invalid buyer filter parameters.', 422, $errors);
+        }
+
+        $companies = $this->userRepository->findBuyerAccountsWithOrderStats(
+            $search,
+            $role,
+            $activity,
+            $sortBy,
+            $sortDir
+        );
 
         $totalOrders = 0;
         $pendingOrders = 0;
         $inProgressOrders = 0;
         $deliveredOrders = 0;
         $totalRevenueCents = 0;
+        $activeCompanies = 0;
+        $suspendedCompanies = 0;
 
         foreach ($companies as $company) {
             $totalOrders += (int) $company['total_orders'];
@@ -508,18 +579,67 @@ final class SupplierDashboardController
             $inProgressOrders += (int) $company['received_orders'] + (int) $company['in_progress_orders'];
             $deliveredOrders += (int) $company['delivered_orders'];
             $totalRevenueCents += (int) round(((float) $company['total_spend']) * 100);
+            if ($company['is_active']) {
+                $activeCompanies++;
+            } else {
+                $suspendedCompanies++;
+            }
         }
 
         return ResponseHelper::json($response, [
             'companies' => $companies,
             'summary' => [
                 'total_companies' => count($companies),
+                'active_companies' => $activeCompanies,
+                'suspended_companies' => $suspendedCompanies,
                 'total_orders' => $totalOrders,
                 'pending_orders' => $pendingOrders,
                 'in_progress_orders' => $inProgressOrders,
                 'delivered_orders' => $deliveredOrders,
                 'total_revenue' => round($totalRevenueCents / 100, 2),
             ],
+        ]);
+    }
+
+    /**
+     * @param array<string, string> $args
+     */
+    public function updateCompanyStatus(Request $request, Response $response, array $args): Response
+    {
+        $companyId = (int) ($args['id'] ?? 0);
+        if ($companyId <= 0) {
+            return ResponseHelper::error($response, 'Invalid buyer account ID.', 400);
+        }
+
+        $body = $this->parseJsonBody($request);
+        if (!array_key_exists('is_active', $body)) {
+            return ResponseHelper::error($response, 'Account active status is required.', 422, [
+                'is_active' => 'Provide a boolean is_active flag.',
+            ]);
+        }
+
+        $isActive = filter_var($body['is_active'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        if ($isActive === null) {
+            return ResponseHelper::error($response, 'Invalid account active status.', 422, [
+                'is_active' => 'is_active must be true or false.',
+            ]);
+        }
+
+        $updated = $this->userRepository->setUserActiveStatus($companyId, $isActive);
+        if (!$updated) {
+            return ResponseHelper::error($response, 'Buyer account not found.', 404);
+        }
+
+        $company = $this->userRepository->findBuyerWithOrderStats($companyId);
+        $displayName = is_array($company) ? (string) ($company['display_name'] ?? 'Buyer account') : 'Buyer account';
+
+        return ResponseHelper::json($response, [
+            'message' => sprintf(
+                '%s has been %s.',
+                $displayName,
+                $isActive ? 'reactivated' : 'suspended'
+            ),
+            'company' => $company,
         ]);
     }
 
@@ -651,8 +771,38 @@ final class SupplierDashboardController
         $category = isset($query['category']) ? (string) $query['category'] : null;
         $search = isset($query['search']) ? (string) $query['search'] : null;
         $status = isset($query['status']) ? (string) $query['status'] : null;
+        $stockFilter = isset($query['stock_filter']) && trim((string) $query['stock_filter']) !== ''
+            ? strtolower(trim((string) $query['stock_filter']))
+            : 'all';
+        $sortBy = isset($query['sort_by']) && trim((string) $query['sort_by']) !== ''
+            ? strtolower(trim((string) $query['sort_by']))
+            : 'category';
+        $sortDir = isset($query['sort_dir']) && trim((string) $query['sort_dir']) !== ''
+            ? strtolower(trim((string) $query['sort_dir']))
+            : 'asc';
 
-        $data = $this->inventoryService->listInventory($category, $search, $status);
+        $errors = [];
+        if (!in_array($stockFilter, self::VALID_STOCK_FILTERS, true)) {
+            $errors['stock_filter'] = 'Invalid stock filter. Allowed: all, low_stock, out_of_stock.';
+        }
+        if (!in_array($sortBy, self::VALID_PRODUCT_SORT_BY, true)) {
+            $errors['sort_by'] = 'Invalid sort column. Allowed: category, description, unit_price, stock_quantity.';
+        }
+        if (!in_array($sortDir, ['asc', 'desc'], true)) {
+            $errors['sort_dir'] = 'Invalid sort direction. Allowed: asc, desc.';
+        }
+        if ($errors !== []) {
+            return ResponseHelper::error($response, 'Invalid inventory filter parameters.', 422, $errors);
+        }
+
+        $data = $this->inventoryService->listInventory(
+            $category,
+            $search,
+            $status,
+            $stockFilter,
+            $sortBy,
+            $sortDir
+        );
 
         return ResponseHelper::json($response, $data);
     }

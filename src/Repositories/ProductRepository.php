@@ -250,7 +250,10 @@ final class ProductRepository
     public function findAllProductsForSupplier(
         ?string $categorySlug = null,
         ?string $search = null,
-        ?string $activeFilter = null
+        ?string $activeFilter = null,
+        ?string $stockFilter = null,
+        ?string $sortBy = null,
+        ?string $sortDir = null
     ): array {
         $where = ['1 = 1'];
         $params = [];
@@ -268,6 +271,13 @@ final class ProductRepository
             $where[] = 'p.is_active = 0';
         }
 
+        $normalizedStock = $stockFilter !== null ? strtolower(trim($stockFilter)) : 'all';
+        if ($normalizedStock === 'low_stock') {
+            $where[] = 'p.stock_quantity <= 10';
+        } elseif ($normalizedStock === 'out_of_stock') {
+            $where[] = 'p.stock_quantity <= 0';
+        }
+
         $normalizedSearch = $search !== null ? trim($search) : '';
         if ($normalizedSearch !== '') {
             $like = '%' . $normalizedSearch . '%';
@@ -276,6 +286,16 @@ final class ProductRepository
             $params[] = $like;
             $params[] = $like;
         }
+
+        $sortByKey = $sortBy !== null ? strtolower(trim($sortBy)) : 'category';
+        $direction = ($sortDir !== null && strtolower(trim($sortDir)) === 'desc') ? 'DESC' : 'ASC';
+
+        $orderBy = match ($sortByKey) {
+            'description' => "p.description {$direction}, p.id ASC",
+            'unit_price' => "p.unit_price {$direction}, p.description ASC",
+            'stock_quantity' => "p.stock_quantity {$direction}, p.description ASC",
+            default => "c.sort_order {$direction}, p.description ASC",
+        };
 
         $sql = 'SELECT
                     p.id,
@@ -297,7 +317,7 @@ final class ProductRepository
                 INNER JOIN categories c ON c.id = p.category_id
                 INNER JOIN units u ON u.id = p.unit_id
                 WHERE ' . implode(' AND ', $where) . '
-                ORDER BY c.sort_order ASC, p.description ASC';
+                ORDER BY ' . $orderBy;
 
         $rows = $this->db->query($sql, ...$params)->fetchAll();
 

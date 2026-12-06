@@ -183,6 +183,7 @@ return static function (App $app): void {
             $supplier->get('/orders', [SupplierDashboardController::class, 'orders']);
             $supplier->post('/orders/bulk-status', [SupplierDashboardController::class, 'bulkUpdateOrderStatus']);
             $supplier->get('/companies', [SupplierDashboardController::class, 'companies']);
+            $supplier->patch('/companies/{id:[0-9]+}/status', [SupplierDashboardController::class, 'updateCompanyStatus']);
             $supplier->get('/companies/{id:[0-9]+}/orders', [SupplierDashboardController::class, 'companyOrders']);
             $supplier->get('/orders/{id:[0-9]+}', [SupplierDashboardController::class, 'orderDetail']);
             $supplier->get('/orders/{id:[0-9]+}/packing-slip', [ReportController::class, 'supplierPackingSlipPdf']);
@@ -191,6 +192,7 @@ return static function (App $app): void {
             $supplier->patch('/orders/{id:[0-9]+}/status', [SupplierDashboardController::class, 'updateOrderStatus']);
 
             $supplier->get('/products', [SupplierDashboardController::class, 'products']);
+            $supplier->get('/products/csv', [ReportController::class, 'supplierProductsCsv']);
             $supplier->post('/products', [SupplierDashboardController::class, 'createProduct']);
             $supplier->post('/products/image', [SupplierDashboardController::class, 'uploadProductImage']);
             $supplier->patch('/products/{id:[0-9]+}', [SupplierDashboardController::class, 'updateProduct']);

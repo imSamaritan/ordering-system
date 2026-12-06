@@ -119,18 +119,18 @@ flowchart LR
 
 ---
 
-### Phase 30 — Smart Inventory Operations & Buyer Account Controls
+### Phase 30 — Smart Inventory Operations & Buyer Account Controls *(Completed)*
 
 **Why it matters:** Responds directly to customer reorder and standing-list stock validation by letting suppliers filter/restock low-stock items rapidly, export catalog sheets, and filter/manage buyer accounts cleanly.
 
 - **[MODIFY] [`src/Repositories/ProductRepository.php`](src/Repositories/ProductRepository.php) & [`src/Services/InventoryService.php`](src/Services/InventoryService.php):**
-  - Add `stock_filter` (`all` | `low_stock` | `out_of_stock`), `sort_by` (`description` | `unit_price` | `stock_quantity` | `category`), `sort_dir`, and `out_of_stock` KPI count.
+  - Added `stock_filter` (`all` | `low_stock` | `out_of_stock`), `sort_by` (`description` | `unit_price` | `stock_quantity` | `category`), `sort_dir`, and `out_of_stock` KPI count.
 - **[MODIFY] [`src/Repositories/UserRepository.php`](src/Repositories/UserRepository.php):**
-  - Add buyer `role` filter, `activity` filter (`pending` | `active` | `inactive`), `sort_by`, and `setUserActiveStatus(int $userId, bool $isActive): bool` (scoped strictly to `customer`/`company` roles).
-- **[MODIFY] [`config/routes.php`](config/routes.php), [`src/Controllers/SupplierDashboardController.php`](src/Controllers/SupplierDashboardController.php) & [`src/Controllers/ReportController.php`](src/Controllers/ReportController.php):**
-  - Register `GET /api/v1/supplier/products/csv` and `PATCH /api/v1/supplier/companies/{id:[0-9]+}/status`.
-- **[MODIFY] [`templates/supplier/dashboard.php`](templates/supplier/dashboard.php) & [`resources/ts/pages/supplierDashboard.ts`](resources/ts/pages/supplierDashboard.ts):**
-  - **Inventory Tab:** Clickable Low-Stock KPI card, Stock Level filter, Sort selector, **Quick Inline Stock & Price Edit**, and **Export Inventory CSV**.
+  - Added buyer `role` filter, `activity` filter (`pending` | `active` | `inactive`), `sort_by`, and `setUserActiveStatus(int $userId, bool $isActive): bool` (scoped strictly to `customer`/`company` roles).
+- **[MODIFY] [`config/routes.php`](config/routes.php), [`config/container.php`](config/container.php), [`src/Controllers/SupplierDashboardController.php`](src/Controllers/SupplierDashboardController.php) & [`src/Controllers/ReportController.php`](src/Controllers/ReportController.php):**
+  - Registered `GET /api/v1/supplier/products/csv` and `PATCH /api/v1/supplier/companies/{id:[0-9]+}/status`.
+- **[MODIFY] [`templates/supplier/dashboard.php`](templates/supplier/dashboard.php), [`resources/ts/pages/supplierDashboard.ts`](resources/ts/pages/supplierDashboard.ts) & [`resources/ts/types/index.ts`](resources/ts/types/index.ts):**
+  - **Inventory Tab:** Clickable Low-Stock & Out-of-Stock KPI cards, Stock Level filter, Sort & direction selector, **Quick Inline Stock & Price Edit**, and **Export Inventory CSV**.
   - **Companies Tab:** Role & Activity filters, Sort dropdown, and **Active / Suspended** account toggle with confirmation prompt.
 
 ---

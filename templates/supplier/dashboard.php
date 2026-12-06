@@ -554,28 +554,61 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
             </div>
         </div>
 
-        <!-- Company Search Bar -->
-        <form @submit.prevent="loadCompanies()" class="flex flex-col sm:flex-row gap-2.5">
+        <!-- Company Search, Role, Activity & Sort Bar -->
+        <form @submit.prevent="loadCompanies()" class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
             <input
                 type="text"
                 x-model="companySearch"
-                placeholder="Search companies by name, contact, email, phone, or location..."
-                class="flex-1 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-4 py-2.5 text-base sm:text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none"
+                placeholder="Search name, contact, email, phone, or location..."
+                class="sm:col-span-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-base sm:text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-500 outline-none"
             >
+            <select
+                x-model="companyRoleFilter"
+                @change="loadCompanies()"
+                aria-label="Filter buyers by role"
+                class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-800 dark:text-stone-200 outline-none focus:border-emerald-500"
+            >
+                <option value="all">All Roles</option>
+                <option value="company">Companies</option>
+                <option value="customer">Retail Customers</option>
+            </select>
+            <select
+                x-model="companyActivityFilter"
+                @change="loadCompanies()"
+                aria-label="Filter buyers by activity"
+                class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-800 dark:text-stone-200 outline-none focus:border-emerald-500"
+            >
+                <option value="all">All Accounts</option>
+                <option value="pending">Has Pending Orders</option>
+                <option value="active">Active Accounts</option>
+                <option value="inactive">Suspended Accounts</option>
+            </select>
+            <select
+                x-model="companySortBy"
+                @change="loadCompanies()"
+                aria-label="Sort buyers"
+                class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-800 dark:text-stone-200 outline-none focus:border-emerald-500"
+            >
+                <option value="orders">Sort: Most Orders</option>
+                <option value="spend">Sort: Highest Spend</option>
+                <option value="pending">Sort: Most Pending</option>
+                <option value="last_ordered">Sort: Recent Activity</option>
+                <option value="name">Sort: Name (A–Z)</option>
+            </select>
             <div class="flex gap-2">
                 <button
                     type="submit"
-                    class="flex-1 sm:flex-none rounded-xl bg-stone-900 hover:bg-stone-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-5 py-2.5 text-sm font-semibold transition-colors cursor-pointer"
+                    class="flex-1 rounded-lg bg-stone-900 hover:bg-stone-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-4 py-2 text-xs font-semibold transition-colors cursor-pointer"
                 >
-                    Search Accounts
+                    Apply
                 </button>
                 <button
                     type="button"
-                    x-show="companySearch !== ''"
-                    @click="companySearch = ''; loadCompanies()"
-                    class="rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 px-4 py-2.5 text-sm font-medium transition-colors cursor-pointer"
+                    x-show="companySearch !== '' || companyRoleFilter !== 'all' || companyActivityFilter !== 'all' || companySortBy !== 'orders'"
+                    @click="clearCompanyFilters()"
+                    class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 px-3 py-2 text-xs font-medium transition-colors cursor-pointer"
                 >
-                    Clear
+                    Reset
                 </button>
             </div>
         </form>
@@ -601,7 +634,10 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
             <template x-for="company in companies" :key="company.id">
                 <div
                     class="rounded-xl border bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-4 transition-all"
-                    :class="selectedCompany && selectedCompany.id === company.id ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-stone-200 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700'"
+                    :class="[
+                        selectedCompany && selectedCompany.id === company.id ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-stone-200 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700',
+                        !company.is_active ? 'opacity-75 bg-stone-50/70 dark:bg-stone-950/60' : ''
+                    ]"
                 >
                     <div class="space-y-3">
                         <div class="flex items-start justify-between gap-2">
@@ -609,11 +645,20 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                                 <h2 class="text-base font-bold text-stone-900 dark:text-stone-100 leading-snug break-words" x-text="company.display_name"></h2>
                                 <p class="text-xs text-stone-500 dark:text-stone-400 mt-0.5 truncate" x-show="company.company_name" x-text="'Contact: ' + company.contact_name"></p>
                             </div>
-                            <span
-                                class="shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide border"
-                                :class="company.role === 'company' ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/80' : 'bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:border-stone-700'"
-                                x-text="company.role"
-                            ></span>
+                            <div class="flex flex-col items-end gap-1 shrink-0">
+                                <span
+                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide border"
+                                    :class="company.role === 'company' ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/80' : 'bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:border-stone-700'"
+                                    x-text="company.role"
+                                ></span>
+                                <span
+                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border"
+                                    :class="company.is_active
+                                        ? 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/80'
+                                        : 'bg-red-100 text-red-800 border-red-200 dark:bg-red-950/70 dark:text-red-300 dark:border-red-800/80'"
+                                    x-text="company.is_active ? 'Active' : 'Suspended'"
+                                ></span>
+                            </div>
                         </div>
 
                         <dl class="space-y-1.5 text-xs text-stone-600 dark:text-stone-400">
@@ -647,13 +692,25 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                         </div>
                     </div>
 
-                    <button
-                        type="button"
-                        @click="openCompanyDetails(company)"
-                        class="w-full min-h-10 sm:min-h-9 rounded-lg bg-emerald-800 hover:bg-emerald-700 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white px-4 py-2 text-xs font-semibold transition-colors cursor-pointer"
-                    >
-                        View More Details
-                    </button>
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            @click="openCompanyDetails(company)"
+                            class="flex-1 min-h-10 sm:min-h-9 rounded-lg bg-emerald-800 hover:bg-emerald-700 dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                            View Orders
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="togglingCompanyId === company.id"
+                            @click="toggleCompanyActive(company)"
+                            class="shrink-0 min-h-10 sm:min-h-9 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                            :class="company.is_active
+                                ? 'border-red-200 dark:border-red-900/80 bg-red-50 dark:bg-red-950/60 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-700 dark:text-red-300'
+                                : 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200'"
+                            x-text="togglingCompanyId === company.id ? '...' : (company.is_active ? 'Suspend' : 'Reactivate')"
+                        ></button>
+                    </div>
                 </div>
             </template>
         </div>
@@ -896,7 +953,7 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
     <!-- ===================== TAB 2: INVENTORY & PRICING ===================== -->
     <div x-show="activeTab === 'inventory'" x-cloak class="space-y-5 sm:space-y-6">
         <!-- Inventory Summary Cards -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
             <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
                 <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Catalog Items</div>
                 <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100" x-text="inventorySummary.total"></div>
@@ -909,26 +966,45 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                 <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Inactive / Hidden</div>
                 <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-stone-700 dark:text-stone-300" x-text="inventorySummary.inactive"></div>
             </div>
-            <div class="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/35 p-4 sm:p-5 shadow-xs">
+            <button
+                type="button"
+                @click="setProductStockFilter('low_stock')"
+                data-low-stock-kpi="true"
+                class="text-left rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/35 p-4 sm:p-5 shadow-xs transition-all cursor-pointer hover:border-amber-400 dark:hover:border-amber-600"
+                :class="productStockFilter === 'low_stock' ? 'ring-2 ring-amber-500 border-amber-500' : ''"
+            >
                 <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">Low Stock (&le; 10)</div>
                 <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-amber-950 dark:text-amber-100" x-text="inventorySummary.low_stock"></div>
-            </div>
+                <div class="mt-0.5 text-[11px] text-amber-800/80 dark:text-amber-300/80" x-text="productStockFilter === 'low_stock' ? 'Filter active (click to clear)' : 'Click to filter'"></div>
+            </button>
+            <button
+                type="button"
+                @click="setProductStockFilter('out_of_stock')"
+                data-out-of-stock-kpi="true"
+                class="col-span-2 lg:col-span-1 text-left rounded-xl border border-red-200 dark:border-red-900/70 bg-red-50/70 dark:bg-red-950/35 p-4 sm:p-5 shadow-xs transition-all cursor-pointer hover:border-red-400 dark:hover:border-red-600"
+                :class="productStockFilter === 'out_of_stock' ? 'ring-2 ring-red-500 border-red-500' : ''"
+            >
+                <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-red-800 dark:text-red-300">Out of Stock (0)</div>
+                <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-red-950 dark:text-red-100" x-text="inventorySummary.out_of_stock"></div>
+                <div class="mt-0.5 text-[11px] text-red-800/80 dark:text-red-300/80" x-text="productStockFilter === 'out_of_stock' ? 'Filter active (click to clear)' : 'Click to filter'"></div>
+            </button>
         </div>
 
-        <!-- Inventory Filters & Add Button -->
-        <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 shadow-xs flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
-            <form @submit.prevent="loadInventory()" class="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-center gap-2.5 flex-1">
+        <!-- Inventory Filters, CSV Export & Add Button -->
+        <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 shadow-xs space-y-3">
+            <form @submit.prevent="loadInventory()" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
                 <input
                     type="text"
                     x-model="productSearch"
                     placeholder="Search description, SKU, or category..."
-                    class="w-full sm:col-span-2 lg:flex-1 lg:min-w-[200px] rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-base sm:text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
+                    class="sm:col-span-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-base sm:text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
                 >
 
                 <select
                     x-model="productCategoryFilter"
                     @change="loadInventory()"
-                    class="w-full lg:w-auto rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-800 dark:text-stone-200 outline-none focus:border-emerald-500"
+                    aria-label="Filter inventory by category"
+                    class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-800 dark:text-stone-200 outline-none focus:border-emerald-500"
                 >
                     <option value="all">All Categories</option>
                     <template x-for="cat in categories" :key="cat.id">
@@ -939,28 +1015,74 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                 <select
                     x-model="productStatusFilter"
                     @change="loadInventory()"
-                    class="w-full lg:w-auto rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-800 dark:text-stone-200 outline-none focus:border-emerald-500"
+                    aria-label="Filter inventory by visibility"
+                    class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-800 dark:text-stone-200 outline-none focus:border-emerald-500"
                 >
                     <option value="all">All Visibility</option>
                     <option value="active">Active Only</option>
                     <option value="inactive">Inactive Only</option>
                 </select>
 
-                <button
-                    type="submit"
-                    class="w-full sm:col-span-2 lg:w-auto rounded-lg bg-stone-900 hover:bg-stone-800 dark:bg-stone-700 dark:hover:bg-stone-600 text-white px-4 py-2 text-sm font-semibold cursor-pointer"
+                <select
+                    x-model="productStockFilter"
+                    @change="loadInventory()"
+                    aria-label="Filter inventory by stock level"
+                    class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-2 text-sm text-stone-800 dark:text-stone-200 outline-none focus:border-emerald-500"
                 >
-                    Filter
-                </button>
+                    <option value="all">All Stock Levels</option>
+                    <option value="low_stock">Low Stock (&le; 10)</option>
+                    <option value="out_of_stock">Out of Stock (0)</option>
+                </select>
+
+                <div class="flex gap-1.5">
+                    <select
+                        x-model="productSortBy"
+                        @change="loadInventory()"
+                        aria-label="Sort inventory"
+                        class="flex-1 min-w-0 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-2.5 py-2 text-sm text-stone-800 dark:text-stone-200 outline-none focus:border-emerald-500"
+                    >
+                        <option value="category">Sort: Category</option>
+                        <option value="description">Sort: Name</option>
+                        <option value="unit_price">Sort: Price</option>
+                        <option value="stock_quantity">Sort: Stock</option>
+                    </select>
+                    <button
+                        type="button"
+                        @click="toggleProductSortDir()"
+                        :title="productSortDir === 'asc' ? 'Ascending (click for descending)' : 'Descending (click for ascending)'"
+                        class="shrink-0 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-300 px-2.5 py-2 text-xs font-bold cursor-pointer"
+                        x-text="productSortDir === 'asc' ? 'ASC' : 'DESC'"
+                    ></button>
+                </div>
             </form>
 
-            <button
-                type="button"
-                @click="openCreateProductModal()"
-                class="w-full lg:w-auto rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-4 py-2.5 lg:py-2 text-sm font-semibold shadow-xs transition-colors cursor-pointer shrink-0"
-            >
-                + Add Product
-            </button>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100 dark:border-stone-800">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        @click="loadInventory()"
+                        class="rounded-lg bg-stone-900 hover:bg-stone-800 dark:bg-stone-700 dark:hover:bg-stone-600 text-white px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+                    >
+                        Apply Filters
+                    </button>
+                    <button
+                        type="button"
+                        @click="downloadInventoryCsv()"
+                        data-export-inventory-csv="true"
+                        class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                        Export Inventory CSV
+                    </button>
+                </div>
+
+                <button
+                    type="button"
+                    @click="openCreateProductModal()"
+                    class="rounded-lg bg-emerald-700 hover:bg-emerald-600 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-xs transition-colors cursor-pointer"
+                >
+                    + Add Product
+                </button>
+            </div>
         </div>
 
         <template x-if="inventoryError !== ''">
@@ -1009,38 +1131,92 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                                 ></button>
                             </div>
 
-                            <div class="flex items-center justify-between text-xs pt-2 border-t border-stone-100 dark:border-stone-800">
-                                <div>
-                                    <span class="text-stone-500 dark:text-stone-400">Price: </span>
-                                    <span class="font-bold text-sm text-stone-900 dark:text-stone-100 font-mono" x-text="formatPrice(product.unit_price)"></span>
-                                </div>
-                                <div>
-                                    <span class="text-stone-500 dark:text-stone-400">Stock: </span>
-                                    <span
-                                        class="font-bold text-sm"
-                                        :class="product.stock_quantity <= 10 ? 'text-amber-700 dark:text-amber-400' : 'text-stone-800 dark:text-stone-200'"
-                                        x-text="product.stock_quantity"
-                                    ></span>
-                                </div>
-                            </div>
+                            <template x-if="inlineEditProductId !== product.id">
+                                <div class="space-y-3">
+                                    <div class="flex items-center justify-between text-xs pt-2 border-t border-stone-100 dark:border-stone-800">
+                                        <div>
+                                            <span class="text-stone-500 dark:text-stone-400">Price: </span>
+                                            <span class="font-bold text-sm text-stone-900 dark:text-stone-100 font-mono" x-text="formatPrice(product.unit_price)"></span>
+                                        </div>
+                                        <div>
+                                            <span class="text-stone-500 dark:text-stone-400">Stock: </span>
+                                            <span
+                                                class="font-bold text-sm"
+                                                :class="product.stock_quantity <= 0 ? 'text-red-600 dark:text-red-400' : (product.stock_quantity <= 10 ? 'text-amber-700 dark:text-amber-400' : 'text-stone-800 dark:text-stone-200')"
+                                                x-text="product.stock_quantity"
+                                            ></span>
+                                        </div>
+                                    </div>
 
-                            <div class="grid grid-cols-2 gap-2">
-                                <button
-                                    type="button"
-                                    @click="openEditProductModal(product)"
-                                    class="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 py-2 text-xs font-semibold cursor-pointer"
-                                >
-                                    Edit
-                                </button>
-                                <button
-                                    type="button"
-                                    :disabled="deletingProductId === product.id"
-                                    @click="deleteProduct(product)"
-                                    class="rounded-lg border border-red-200 dark:border-red-900/80 bg-red-50 dark:bg-red-950/60 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-700 dark:text-red-300 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
-                                >
-                                    Delete
-                                </button>
-                            </div>
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <button
+                                            type="button"
+                                            @click="startInlineProductEdit(product)"
+                                            class="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 py-2 text-xs font-semibold cursor-pointer"
+                                        >
+                                            Quick Edit
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="openEditProductModal(product)"
+                                            class="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 py-2 text-xs font-semibold cursor-pointer"
+                                        >
+                                            Full Edit
+                                        </button>
+                                        <button
+                                            type="button"
+                                            :disabled="deletingProductId === product.id"
+                                            @click="deleteProduct(product)"
+                                            class="rounded-lg border border-red-200 dark:border-red-900/80 bg-red-50 dark:bg-red-950/60 hover:bg-red-100 dark:hover:bg-red-900/60 text-red-700 dark:text-red-300 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                        >
+                                            Delete
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <template x-if="inlineEditProductId === product.id">
+                                <div class="space-y-2.5 pt-2 border-t border-emerald-200 dark:border-emerald-800/70">
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label class="block text-[11px] font-semibold text-stone-600 dark:text-stone-400 mb-1">Price (ZAR)</label>
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                x-model="inlineEditPrice"
+                                                class="w-full rounded-lg border border-emerald-400 dark:border-emerald-600 bg-white dark:bg-stone-950 px-2.5 py-1.5 text-sm font-mono text-stone-900 dark:text-stone-100 outline-none"
+                                            >
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-semibold text-stone-600 dark:text-stone-400 mb-1">Stock</label>
+                                            <input
+                                                type="number"
+                                                :step="product.allow_decimal ? '0.1' : '1'"
+                                                min="0"
+                                                x-model="inlineEditStock"
+                                                class="w-full rounded-lg border border-emerald-400 dark:border-emerald-600 bg-white dark:bg-stone-950 px-2.5 py-1.5 text-sm font-mono text-stone-900 dark:text-stone-100 outline-none"
+                                            >
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <button
+                                            type="button"
+                                            :disabled="savingInlineProductId === product.id"
+                                            @click="saveInlineProductEdit(product)"
+                                            class="rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                            x-text="savingInlineProductId === product.id ? 'Saving...' : 'Save'"
+                                        ></button>
+                                        <button
+                                            type="button"
+                                            @click="cancelInlineProductEdit()"
+                                            class="rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 text-stone-700 dark:text-stone-300 py-2 text-xs font-semibold cursor-pointer"
+                                        >
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </div>
+                            </template>
                         </div>
                     </template>
                 </div>
@@ -1082,13 +1258,43 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                                     </td>
                                     <td class="px-4 py-3 text-stone-600 dark:text-stone-400" x-text="product.category_name"></td>
                                     <td class="px-4 py-3 text-stone-600 dark:text-stone-400" x-text="product.unit_name"></td>
-                                    <td class="px-4 py-3 text-right font-semibold text-stone-900 dark:text-stone-100 whitespace-nowrap" x-text="formatPrice(product.unit_price)"></td>
+                                    <td class="px-4 py-3 text-right font-semibold text-stone-900 dark:text-stone-100 whitespace-nowrap">
+                                        <template x-if="inlineEditProductId !== product.id">
+                                            <span x-text="formatPrice(product.unit_price)"></span>
+                                        </template>
+                                        <template x-if="inlineEditProductId === product.id">
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                min="0"
+                                                x-model="inlineEditPrice"
+                                                @keydown.enter.prevent="saveInlineProductEdit(product)"
+                                                @keydown.escape.prevent="cancelInlineProductEdit()"
+                                                aria-label="Inline unit price"
+                                                class="w-24 rounded-md border border-emerald-400 dark:border-emerald-600 bg-white dark:bg-stone-950 px-2 py-1 text-right text-xs font-mono text-stone-900 dark:text-stone-100 outline-none"
+                                            >
+                                        </template>
+                                    </td>
                                     <td class="px-4 py-3 text-right">
-                                        <span
-                                            class="font-semibold"
-                                            :class="product.stock_quantity <= 10 ? 'text-amber-700 dark:text-amber-400' : 'text-stone-800 dark:text-stone-200'"
-                                            x-text="product.stock_quantity"
-                                        ></span>
+                                        <template x-if="inlineEditProductId !== product.id">
+                                            <span
+                                                class="font-semibold"
+                                                :class="product.stock_quantity <= 0 ? 'text-red-600 dark:text-red-400' : (product.stock_quantity <= 10 ? 'text-amber-700 dark:text-amber-400' : 'text-stone-800 dark:text-stone-200')"
+                                                x-text="product.stock_quantity"
+                                            ></span>
+                                        </template>
+                                        <template x-if="inlineEditProductId === product.id">
+                                            <input
+                                                type="number"
+                                                :step="product.allow_decimal ? '0.1' : '1'"
+                                                min="0"
+                                                x-model="inlineEditStock"
+                                                @keydown.enter.prevent="saveInlineProductEdit(product)"
+                                                @keydown.escape.prevent="cancelInlineProductEdit()"
+                                                aria-label="Inline stock quantity"
+                                                class="w-20 rounded-md border border-emerald-400 dark:border-emerald-600 bg-white dark:bg-stone-950 px-2 py-1 text-right text-xs font-mono text-stone-900 dark:text-stone-100 outline-none"
+                                            >
+                                        </template>
                                     </td>
                                     <td class="px-4 py-3 text-center">
                                         <button
@@ -1100,21 +1306,50 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                                         ></button>
                                     </td>
                                     <td class="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                                        <button
-                                            type="button"
-                                            @click="openEditProductModal(product)"
-                                            class="text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-300 text-xs font-semibold cursor-pointer"
-                                        >
-                                            Edit
-                                        </button>
-                                        <button
-                                            type="button"
-                                            :disabled="deletingProductId === product.id"
-                                            @click="deleteProduct(product)"
-                                            class="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 text-xs font-semibold cursor-pointer disabled:opacity-50"
-                                        >
-                                            Delete
-                                        </button>
+                                        <template x-if="inlineEditProductId === product.id">
+                                            <span class="inline-flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    :disabled="savingInlineProductId === product.id"
+                                                    @click="saveInlineProductEdit(product)"
+                                                    class="rounded-md bg-emerald-700 hover:bg-emerald-600 text-white px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                                    x-text="savingInlineProductId === product.id ? 'Saving...' : 'Save'"
+                                                ></button>
+                                                <button
+                                                    type="button"
+                                                    @click="cancelInlineProductEdit()"
+                                                    class="rounded-md border border-stone-300 dark:border-stone-700 text-stone-600 dark:text-stone-300 px-2 py-1 text-xs font-medium cursor-pointer"
+                                                >
+                                                    Cancel
+                                                </button>
+                                            </span>
+                                        </template>
+                                        <template x-if="inlineEditProductId !== product.id">
+                                            <span class="inline-flex items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    @click="startInlineProductEdit(product)"
+                                                    class="text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-300 text-xs font-semibold cursor-pointer"
+                                                >
+                                                    Quick Edit
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    @click="openEditProductModal(product)"
+                                                    class="text-emerald-700 dark:text-emerald-400 hover:text-emerald-900 dark:hover:text-emerald-300 text-xs font-semibold cursor-pointer"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    :disabled="deletingProductId === product.id"
+                                                    @click="deleteProduct(product)"
+                                                    class="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                                >
+                                                    Delete
+                                                </button>
+                                            </span>
+                                        </template>
                                     </td>
                                 </tr>
                             </template>

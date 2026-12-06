@@ -388,7 +388,8 @@ return [
     ReportController::class => static fn (ContainerInterface $c): ReportController => new ReportController(
         $c->get(OrderRepository::class),
         $c->get(PdfReportService::class),
-        $c->get(UserRepository::class)
+        $c->get(UserRepository::class),
+        $c->get(ProductRepository::class)
     ),
 
     InventoryService::class => static fn (ContainerInterface $c): InventoryService => new InventoryService(
