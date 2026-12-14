@@ -25,8 +25,8 @@ This package is pre-built and production-ready for shared cPanel hosting (no Nod
 4. Add the user to the database with **ALL PRIVILEGES**.
 5. Open **cPanel → phpMyAdmin**, select your new database, click **Import**, and upload:
    - `database/production_install.sql`
-   - This creates all 13 tables, records Phinx migration state, seeds categories/units, seeds the 98 catalog products, and creates the initial supplier account (`supplier@freshproduce.co.za`).
-   - *Upgrading an existing live database?* Import `database/production_upgrade_phase26_live_sync.sql` (or `database/production_upgrade_phase15.sql` for older Phase 14 databases) instead of `production_install.sql` to safely apply schema/index upgrades without touching existing data.
+   - This creates all tables (including `supplier_setup_tokens` and the single-supplier unique constraint), records Phinx migration state, seeds categories/units, and seeds the 98 catalog products. No default supplier password is pre-seeded.
+   - *Upgrading an existing live database?* Import `database/production_upgrade_single_supplier.sql` (and `database/production_upgrade_phase26_live_sync.sql` if not yet applied) instead of `production_install.sql`. Before importing `production_upgrade_single_supplier.sql`, make sure there is **at most one** row with `role = 'supplier'` in `users`.
 
 ---
 
@@ -83,7 +83,7 @@ In File Manager, enable **Show Hidden Files (dotfiles)** in **Settings**, then e
    SMTP_FROM_EMAIL=no-reply@asamaritan-order-management-sys.co.za
    SMTP_FROM_NAME="Produce & Inventory Ordering System"
    ```
-4. **Supplier notification email:** Update `SUPPLIER_EMAIL` if you want order notifications sent to a different live address.
+4. **Supplier notification email:** Order alert emails are automatically routed to the registered supplier account's email address in the database (and never silently fall back to `no-reply@`). You do **not** need to add any setup key to `.env` for supplier onboarding.
 5. **Security:** A fresh 64-character `JWT_SECRET` has already been generated for production. Ensure `.env` file permissions are `0640` or `0600`.
 
 ---
@@ -105,6 +105,9 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
    ```
 2. Visit `https://yourdomain.co.za/` — storefront loads with all 98 products and images.
 3. Verify `https://yourdomain.co.za/.env` returns **403 Forbidden** or **404 Not Found**.
-4. Sign in to `/login` as supplier (`supplier@freshproduce.co.za`) and **change the default password** via the password reset flow or database.
+4. **Onboard the primary supplier (browser-only, no CLI or `.env` edits):**
+   - Visit `https://yourdomain.co.za/setup/supplier` and enter the existing `JWT_SECRET` from `.env`.
+   - Complete the supplier registration form on `/register?supplier_invite=...` and click the verification link sent to the supplier's email address.
+   - Confirm that `/setup/supplier` now displays **Supplier Setup Locked**, and that `supplier_setup_tokens` retains the token row with `used_at` populated (permanently blocking future supplier registrations).
 5. Test registering a customer account and confirm the verification email arrives from `no-reply@asamaritan-order-management-sys.co.za`.
 6. Test placing an order and downloading a PDF statement from `/dashboard`.

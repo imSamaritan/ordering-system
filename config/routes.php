@@ -40,6 +40,7 @@ return static function (App $app): void {
     // Auth web views
     $app->get('/login', [AuthController::class, 'showLogin']);
     $app->get('/register', [AuthController::class, 'showRegister']);
+    $app->get('/setup/supplier', [AuthController::class, 'showSupplierSetup']);
     $app->get('/verify-email', [AuthController::class, 'showVerifyEmail']);
     $app->get('/forgot-password', [AuthController::class, 'showForgotPassword']);
     $app->get('/reset-password', [AuthController::class, 'showResetPassword']);
@@ -88,6 +89,8 @@ return static function (App $app): void {
 
         // Public Auth API endpoints
         $group->get('/auth/session', [AuthController::class, 'session']);
+        $group->post('/auth/supplier-setup-token', [AuthController::class, 'createSupplierSetupToken'])
+            ->add('rate_limit.register');
         $group->post('/auth/register', [AuthController::class, 'register'])
             ->add('rate_limit.register');
         $group->get('/auth/verify-email', [AuthController::class, 'verifyEmailApi']);

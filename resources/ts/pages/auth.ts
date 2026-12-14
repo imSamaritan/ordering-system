@@ -28,6 +28,11 @@ interface ResetPasswordResponse {
   message: string;
 }
 
+interface SupplierSetupTokenResponse {
+  message: string;
+  redirect_url?: string;
+}
+
 function emptyFieldErrors(): Record<string, string> {
   return {};
 }
@@ -117,66 +122,33 @@ function registerAuthComponents(): void {
     },
   }));
 
-  Alpine.data('registerForm', () => ({
-    role: 'customer',
-    company_name: '',
-    contact_name: '',
-    email: '',
-    phone: '',
-    location: '',
-    password: '',
-    confirm_password: '',
+  Alpine.data('supplierSetupForm', () => ({
+    setup_secret: '',
     submitting: false,
     error: '',
     fieldErrors: emptyFieldErrors(),
-    successMessage: '',
-    debugVerifyUrl: '',
 
     async submit(): Promise<void> {
       this.error = '';
       this.fieldErrors = {};
-      this.successMessage = '';
-      this.debugVerifyUrl = '';
-
-      if (this.password !== this.confirm_password) {
-        this.fieldErrors.confirm_password = 'Passwords do not match.';
-        return;
-      }
-
       this.submitting = true;
+
       try {
-        const res = await apiRequest<RegisterResponse>('/auth/register', {
+        const res = await apiRequest<SupplierSetupTokenResponse>('/auth/supplier-setup-token', {
           method: 'POST',
           body: JSON.stringify({
-            role: this.role,
-            company_name: this.role === 'company' ? this.company_name : '',
-            contact_name: this.contact_name,
-            email: this.email,
-            phone: this.phone,
-            location: this.location,
-            password: this.password,
+            setup_secret: this.setup_secret,
           }),
         });
 
-        if (!res.success || !res.data) {
-          this.error = res.message ?? 'Registration failed.';
+        if (!res.success || !res.data?.redirect_url) {
+          this.error = res.message ?? 'Unable to authorize supplier setup.';
           this.fieldErrors = res.errors ?? {};
           return;
         }
 
-        this.successMessage = res.data.message;
-        if (res.data.debug_verify_url) {
-          this.debugVerifyUrl = res.data.debug_verify_url;
-        }
-        const toast = Alpine.store('toast');
-        if (res.data.email_sent === false) {
-          toast.push(
-            'Account created, but the verification email could not be sent right now.',
-            'error'
-          );
-        } else {
-          toast.push('Account created! Please verify your email.', 'success');
-        }
+        const base = getBasePath();
+        window.location.href = `${base}${res.data.redirect_url}`;
       } catch {
         this.error = 'Network error. Please try again.';
       } finally {
@@ -184,6 +156,97 @@ function registerAuthComponents(): void {
       }
     },
   }));
+
+  Alpine.data('registerForm', (open: unknown = false, token: unknown = '') => {
+    const isSupplierOpen = Boolean(open);
+    const inviteToken = typeof token === 'string' ? token : '';
+
+    return {
+      supplierRegistrationOpen: isSupplierOpen,
+      supplier_setup_token: inviteToken,
+      role: isSupplierOpen ? 'supplier' : 'customer',
+      company_name: '',
+      contact_name: '',
+      email: '',
+      confirm_email: '',
+      phone: '',
+      location: '',
+      password: '',
+      confirm_password: '',
+      submitting: false,
+      error: '',
+      fieldErrors: emptyFieldErrors(),
+      successMessage: '',
+      debugVerifyUrl: '',
+
+      async submit(): Promise<void> {
+        this.error = '';
+        this.fieldErrors = {};
+        this.successMessage = '';
+        this.debugVerifyUrl = '';
+
+        if (
+          this.role === 'supplier' &&
+          this.email.trim().toLowerCase() !== this.confirm_email.trim().toLowerCase()
+        ) {
+          this.fieldErrors.confirm_email = 'Email addresses do not match.';
+          return;
+        }
+
+        if (this.password !== this.confirm_password) {
+          this.fieldErrors.confirm_password = 'Passwords do not match.';
+          return;
+        }
+
+        this.submitting = true;
+        try {
+          const payload: Record<string, string> = {
+            role: this.role,
+            company_name:
+              this.role === 'company' || this.role === 'supplier' ? this.company_name : '',
+            contact_name: this.contact_name,
+            email: this.email,
+            phone: this.phone,
+            location: this.location,
+            password: this.password,
+          };
+
+          if (this.role === 'supplier') {
+            payload.supplier_setup_token = this.supplier_setup_token;
+          }
+
+          const res = await apiRequest<RegisterResponse>('/auth/register', {
+            method: 'POST',
+            body: JSON.stringify(payload),
+          });
+
+          if (!res.success || !res.data) {
+            this.error = res.message ?? 'Registration failed.';
+            this.fieldErrors = res.errors ?? {};
+            return;
+          }
+
+          this.successMessage = res.data.message;
+          if (res.data.debug_verify_url) {
+            this.debugVerifyUrl = res.data.debug_verify_url;
+          }
+          const toast = Alpine.store('toast');
+          if (res.data.email_sent === false) {
+            toast.push(
+              'Account created, but the verification email could not be sent right now.',
+              'error'
+            );
+          } else {
+            toast.push('Account created! Please verify your email.', 'success');
+          }
+        } catch {
+          this.error = 'Network error. Please try again.';
+        } finally {
+          this.submitting = false;
+        }
+      },
+    };
+  });
 
   Alpine.data('verifyResendForm', () => ({
     email: '',

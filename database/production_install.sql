@@ -30,9 +30,28 @@ CREATE TABLE IF NOT EXISTS `users` (
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+  `supplier_singleton` tinyint(1) GENERATED ALWAYS AS (if((`role` = 'supplier'),1,NULL)) STORED,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_users_email` (`email`),
+  UNIQUE KEY `uq_users_single_supplier` (`supplier_singleton`),
   KEY `idx_users_role_active` (`role`,`is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 2b. supplier_setup_tokens (retains used tokens permanently for audit & lockout)
+CREATE TABLE IF NOT EXISTS `supplier_setup_tokens` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `token_hash` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `used_at` datetime DEFAULT NULL,
+  `used_by_user_id` int unsigned DEFAULT NULL,
+  `revoked_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_supplier_setup_token_hash` (`token_hash`),
+  KEY `idx_supplier_setup_tokens_used_at` (`used_at`),
+  KEY `idx_supplier_setup_tokens_expires_at` (`expires_at`),
+  KEY `fk_supplier_setup_tokens_user` (`used_by_user_id`),
+  CONSTRAINT `fk_supplier_setup_tokens_user` FOREIGN KEY (`used_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE NO ACTION
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 3. email_verifications
@@ -222,7 +241,8 @@ INSERT IGNORE INTO `phinxlog` (`version`, `migration_name`, `start_time`, `end_t
   (20261128000400, 'CreateOrderTemplatesTables', NOW(), NOW(), 0),
   (20261129000500, 'AddPoAndDeliveryDateToOrders', NOW(), NOW(), 0),
   (20261130000600, 'AddSupplierDeliveryScheduleIndex', NOW(), NOW(), 0),
-  (20261130000700, 'AddLiveSyncIndexes', NOW(), NOW(), 0);
+  (20261130000700, 'AddLiveSyncIndexes', NOW(), NOW(), 0),
+  (20261210000800, 'EnforceSingleSupplierConstraint', NOW(), NOW(), 0);
 
 -- Seed categories
 INSERT IGNORE INTO `categories` (`id`, `name`, `slug`, `sort_order`) VALUES
@@ -238,10 +258,8 @@ INSERT IGNORE INTO `units` (`id`, `name`, `allow_decimal`, `step_size`) VALUES
   (2, 'Unit', 0, 1.00),
   (3, 'Punnet', 0, 1.00);
 
--- Seed supplier accounts (change default passwords after first login!)
-INSERT IGNORE INTO `users` (`role`, `company_name`, `contact_name`, `email`, `phone`, `location`, `password_hash`, `email_verified_at`, `is_active`, `created_at`, `updated_at`) VALUES
-  ('supplier', 'Fresh Produce Wholesale SA', 'Primary Supplier Admin', 'supplier@freshproduce.co.za', '+27 11 555 0100', 'Johannesburg Fresh Produce Market, City Deep', '$2y$12$DosR/qttb/v5OoqDcHvSvO.IFzyw5vekKy2aOwz01MCO9JLli7KUS', NOW(), 1, NOW(), NOW()),
-  ('supplier', 'Asamaritan Fresh Produce', 'Supplier Admin', 'no-reply@asamaritan-order-management-sys.co.za', NULL, 'South Africa', '$2y$12$upfHFfA5DemC.LLJfXcKOOEfKAYDmoGzZCbSIri2J6/DgkQu3evrW', NOW(), 1, NOW(), NOW());
+-- Supplier onboarding is performed safely after install via /setup/supplier
+-- (no pre-seeded supplier credentials in production installs).
 
 -- Seed 98 catalog products
 INSERT IGNORE INTO `products` (`category_id`, `unit_id`, `sku`, `slug`, `description`, `image_path`, `unit_price`, `stock_quantity`, `is_active`, `created_at`, `updated_at`) VALUES

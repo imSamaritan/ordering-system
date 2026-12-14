@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Repositories\SupplierSetupTokenRepository;
 use App\Repositories\UserRepository;
 use App\Support\Validator;
+use DateTimeImmutable;
+use Dibi\UniqueConstraintViolationException;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use RuntimeException;
@@ -14,6 +17,8 @@ use Throwable;
 final class AuthService
 {
     public const JWT_ALGORITHM = 'HS256';
+    public const MIN_SETUP_SECRET_LENGTH = 32;
+    public const SUPPLIER_INVITE_TTL_MINUTES = 60;
 
     public function __construct(
         private readonly UserRepository $userRepository,
@@ -21,13 +26,106 @@ final class AuthService
         private readonly string $jwtSecret,
         private readonly int $jwtTtl,
         private readonly string $cookieName,
-        private readonly bool $appDebug = false
+        private readonly bool $appDebug = false,
+        private readonly ?SupplierSetupTokenRepository $supplierSetupTokenRepository = null
     ) {
     }
 
     public function getCookieName(): string
     {
         return $this->cookieName;
+    }
+
+    /**
+     * Supplier setup is only available while no verified supplier exists,
+     * no setup token has ever been marked as used, and the app has a strong JWT_SECRET.
+     */
+    public function isSupplierSetupAvailable(): bool
+    {
+        if ($this->supplierSetupTokenRepository === null) {
+            return false;
+        }
+
+        if (strlen($this->jwtSecret) < self::MIN_SETUP_SECRET_LENGTH) {
+            return false;
+        }
+
+        if ($this->userRepository->hasVerifiedSupplier()) {
+            return false;
+        }
+
+        return !$this->supplierSetupTokenRepository->hasUsedToken();
+    }
+
+    /**
+     * Authorizes the deployer using the existing JWT_SECRET from .env and issues a
+     * 1-hour database-backed one-time supplier invite token (storing only its SHA-256 hash).
+     *
+     * @return array{
+     *   ok: bool,
+     *   status: int,
+     *   message: string,
+     *   errors?: array<string, string>,
+     *   invite_token?: string,
+     *   redirect_url?: string,
+     *   expires_at?: string
+     * }
+     */
+    public function issueSupplierInviteToken(string $providedSecret): array
+    {
+        if (!$this->isSupplierSetupAvailable() || $this->supplierSetupTokenRepository === null) {
+            return [
+                'ok' => false,
+                'status' => 403,
+                'message' => 'Supplier setup is permanently locked because a supplier has already been registered.',
+            ];
+        }
+
+        $trimmedSecret = trim($providedSecret);
+        if ($trimmedSecret === '' || !hash_equals($this->jwtSecret, $trimmedSecret)) {
+            return [
+                'ok' => false,
+                'status' => 403,
+                'message' => 'Invalid application secret.',
+                'errors' => ['setup_secret' => 'The provided application secret does not match.'],
+            ];
+        }
+
+        $rawToken = bin2hex(random_bytes(24));
+        $tokenHash = hash('sha256', $rawToken);
+        $expiresAt = (new DateTimeImmutable('+' . self::SUPPLIER_INVITE_TTL_MINUTES . ' minutes'))->format('Y-m-d H:i:s');
+
+        $this->supplierSetupTokenRepository->createToken($tokenHash, $expiresAt);
+
+        return [
+            'ok' => true,
+            'status' => 201,
+            'message' => 'Supplier setup invite created. Redirecting to registration...',
+            'invite_token' => $rawToken,
+            'redirect_url' => '/register?supplier_invite=' . urlencode($rawToken),
+            'expires_at' => $expiresAt,
+        ];
+    }
+
+    public function isValidSupplierInviteToken(string $rawToken): bool
+    {
+        if (!$this->isSupplierSetupAvailable() || $this->supplierSetupTokenRepository === null) {
+            return false;
+        }
+
+        $trimmed = trim($rawToken);
+        if ($trimmed === '' || strlen($trimmed) < 32) {
+            return false;
+        }
+
+        return $this->supplierSetupTokenRepository->findActiveByHash(hash('sha256', $trimmed)) !== null;
+    }
+
+    public function hasPendingUnverifiedSupplier(): bool
+    {
+        $supplier = $this->userRepository->findSupplier();
+
+        return $supplier !== null && ($supplier['email_verified_at'] ?? null) === null;
     }
 
     /**
@@ -44,7 +142,34 @@ final class AuthService
      */
     public function register(array $input): array
     {
-        $errors = Validator::validateRegistration($input);
+        $role = strtolower(trim((string) ($input['role'] ?? 'customer')));
+        $isSupplierRegistration = $role === 'supplier';
+
+        if ($isSupplierRegistration) {
+            if (
+                $this->userRepository->hasVerifiedSupplier()
+                || ($this->supplierSetupTokenRepository !== null && $this->supplierSetupTokenRepository->hasUsedToken())
+            ) {
+                return [
+                    'ok' => false,
+                    'status' => 403,
+                    'message' => 'A supplier account is already registered. Additional supplier registrations are permanently blocked.',
+                    'errors' => ['role' => 'Supplier registration is permanently closed.'],
+                ];
+            }
+
+            $providedToken = trim((string) ($input['supplier_setup_token'] ?? ''));
+            if (!$this->isValidSupplierInviteToken($providedToken)) {
+                return [
+                    'ok' => false,
+                    'status' => 403,
+                    'message' => 'Invalid or expired supplier setup invite token.',
+                    'errors' => ['supplier_setup_token' => 'Your supplier invite link is invalid or has expired.'],
+                ];
+            }
+        }
+
+        $errors = Validator::validateRegistration($input, $isSupplierRegistration);
         if ($errors !== []) {
             return [
                 'ok' => false,
@@ -55,21 +180,27 @@ final class AuthService
         }
 
         $email = strtolower(trim((string) $input['email']));
-        if ($this->userRepository->findByEmail($email) !== null) {
-            return [
-                'ok' => false,
-                'status' => 409,
-                'message' => 'An account with this email address already exists.',
-                'errors' => ['email' => 'This email address is already registered.'],
-            ];
+        $existingUser = $this->userRepository->findByEmail($email);
+        if ($existingUser !== null) {
+            $isReplacingOwnUnverifiedSupplier = $isSupplierRegistration
+                && ($existingUser['role'] ?? '') === 'supplier'
+                && ($existingUser['email_verified_at'] ?? null) === null;
+
+            if (!$isReplacingOwnUnverifiedSupplier) {
+                return [
+                    'ok' => false,
+                    'status' => 409,
+                    'message' => 'An account with this email address already exists.',
+                    'errors' => ['email' => 'This email address is already registered.'],
+                ];
+            }
         }
 
-        $role = strtolower(trim((string) ($input['role'] ?? 'customer')));
         $companyName = trim((string) ($input['company_name'] ?? ''));
         $phone = trim((string) ($input['phone'] ?? ''));
         $location = trim((string) ($input['location'] ?? ''));
 
-        $userId = $this->userRepository->create([
+        $payload = [
             'role' => $role,
             'company_name' => $companyName !== '' ? $companyName : null,
             'contact_name' => trim((string) $input['contact_name']),
@@ -77,7 +208,39 @@ final class AuthService
             'phone' => $phone !== '' ? $phone : null,
             'location' => $location !== '' ? $location : null,
             'password_hash' => password_hash((string) $input['password'], PASSWORD_DEFAULT),
-        ]);
+        ];
+
+        try {
+            if ($isSupplierRegistration) {
+                $userId = $this->userRepository->createOrReplaceUnverifiedSupplier($payload);
+                if ($userId === null) {
+                    return [
+                        'ok' => false,
+                        'status' => 403,
+                        'message' => 'A supplier account is already registered. Additional supplier registrations are permanently blocked.',
+                        'errors' => ['role' => 'Supplier registration is permanently closed.'],
+                    ];
+                }
+            } else {
+                $userId = $this->userRepository->create($payload);
+            }
+        } catch (UniqueConstraintViolationException $e) {
+            if (str_contains($e->getMessage(), 'uq_users_single_supplier')) {
+                return [
+                    'ok' => false,
+                    'status' => 403,
+                    'message' => 'A supplier account is already registered. Additional supplier registrations are permanently blocked.',
+                    'errors' => ['role' => 'Supplier registration is permanently closed.'],
+                ];
+            }
+
+            return [
+                'ok' => false,
+                'status' => 409,
+                'message' => 'An account with this email address already exists.',
+                'errors' => ['email' => 'This email address is already registered.'],
+            ];
+        }
 
         $user = $this->userRepository->findById($userId);
         if ($user === null) {

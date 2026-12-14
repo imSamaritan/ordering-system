@@ -138,6 +138,57 @@ final class RateLimitAndLoggingTest extends TestCase
         }
     }
 
+    public function testRateLimitDefaultsDisabledInLocalAndEnabledInProduction(): void
+    {
+        $settingsFile = dirname(__DIR__, 2) . '/config/settings.php';
+        $origAppEnv = $_ENV['APP_ENV'] ?? null;
+        $origServerAppEnv = $_SERVER['APP_ENV'] ?? null;
+        $origRateLimit = $_ENV['RATE_LIMIT_ENABLED'] ?? null;
+        $origServerRateLimit = $_SERVER['RATE_LIMIT_ENABLED'] ?? null;
+
+        try {
+            unset($_ENV['RATE_LIMIT_ENABLED'], $_SERVER['RATE_LIMIT_ENABLED']);
+
+            $_ENV['APP_ENV'] = 'local';
+            $_SERVER['APP_ENV'] = 'local';
+            $localSettings = require $settingsFile;
+            $this->assertFalse($localSettings['rate_limit']['enabled']);
+
+            $_ENV['APP_ENV'] = 'production';
+            $_SERVER['APP_ENV'] = 'production';
+            $prodSettings = require $settingsFile;
+            $this->assertTrue($prodSettings['rate_limit']['enabled']);
+
+            $_ENV['APP_ENV'] = 'local';
+            $_SERVER['APP_ENV'] = 'local';
+            $_ENV['RATE_LIMIT_ENABLED'] = 'true';
+            $_SERVER['RATE_LIMIT_ENABLED'] = 'true';
+            $overrideSettings = require $settingsFile;
+            $this->assertTrue($overrideSettings['rate_limit']['enabled']);
+        } finally {
+            if ($origAppEnv === null) {
+                unset($_ENV['APP_ENV']);
+            } else {
+                $_ENV['APP_ENV'] = $origAppEnv;
+            }
+            if ($origServerAppEnv === null) {
+                unset($_SERVER['APP_ENV']);
+            } else {
+                $_SERVER['APP_ENV'] = $origServerAppEnv;
+            }
+            if ($origRateLimit === null) {
+                unset($_ENV['RATE_LIMIT_ENABLED']);
+            } else {
+                $_ENV['RATE_LIMIT_ENABLED'] = $origRateLimit;
+            }
+            if ($origServerRateLimit === null) {
+                unset($_SERVER['RATE_LIMIT_ENABLED']);
+            } else {
+                $_SERVER['RATE_LIMIT_ENABLED'] = $origServerRateLimit;
+            }
+        }
+    }
+
     private function okHandler(): RequestHandlerInterface
     {
         return new class () implements RequestHandlerInterface {

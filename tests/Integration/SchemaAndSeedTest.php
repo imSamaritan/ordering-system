@@ -90,10 +90,12 @@ final class SchemaAndSeedTest extends TestCase
 
     public function testDefaultSupplierUserIsSeededAndVerified(): void
     {
-        $supplierEmail = $_ENV['SUPPLIER_EMAIL'] ?? 'supplier@freshproduce.co.za';
-        $supplier = $this->db->query('SELECT role, email_verified_at, is_active FROM users WHERE email = %s', $supplierEmail)->fetch();
+        $suppliers = $this->db->query(
+            "SELECT role, email_verified_at, is_active FROM users WHERE role = 'supplier'"
+        )->fetchAll();
 
-        $this->assertNotNull($supplier);
+        $this->assertCount(1, $suppliers);
+        $supplier = $suppliers[0];
         $this->assertSame('supplier', $supplier->role);
         $this->assertNotNull($supplier->email_verified_at);
         $this->assertSame(1, (int) $supplier->is_active);

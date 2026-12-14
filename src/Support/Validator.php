@@ -10,13 +10,16 @@ final class Validator
      * @param array<string, mixed> $input
      * @return array<string, string>
      */
-    public static function validateRegistration(array $input): array
+    public static function validateRegistration(array $input, bool $allowSupplier = false): array
     {
         $errors = [];
 
         $role = strtolower(trim((string) ($input['role'] ?? 'customer')));
-        if (!in_array($role, ['customer', 'company'], true)) {
-            $errors['role'] = 'Account type must be customer or company.';
+        $allowedRoles = $allowSupplier ? ['customer', 'company', 'supplier'] : ['customer', 'company'];
+        if (!in_array($role, $allowedRoles, true)) {
+            $errors['role'] = $allowSupplier
+                ? 'Account type must be customer, company, or supplier.'
+                : 'Account type must be customer or company.';
         }
 
         $contactName = trim((string) ($input['contact_name'] ?? ''));
@@ -27,8 +30,10 @@ final class Validator
         }
 
         $companyName = trim((string) ($input['company_name'] ?? ''));
-        if ($role === 'company' && $companyName === '') {
-            $errors['company_name'] = 'Company name is required for company accounts.';
+        if (in_array($role, ['company', 'supplier'], true) && $companyName === '') {
+            $errors['company_name'] = $role === 'supplier'
+                ? 'Company name is required for supplier accounts.'
+                : 'Company name is required for company accounts.';
         } elseif (mb_strlen($companyName) > 191) {
             $errors['company_name'] = 'Company name must not exceed 191 characters.';
         }

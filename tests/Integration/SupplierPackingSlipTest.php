@@ -201,6 +201,13 @@ final class SupplierPackingSlipTest extends TestCase
 
     private function insertUser(string $role, string $companyName, string $contactName, string $email, string $now): int
     {
+        if ($role === 'supplier') {
+            $existingId = $this->db->query("SELECT id FROM users WHERE role = 'supplier' LIMIT 1")->fetchSingle();
+            if ($existingId !== false && $existingId !== null) {
+                return (int) $existingId;
+            }
+        }
+
         $this->db->query('INSERT INTO users', [
             'role' => $role,
             'company_name' => $companyName,

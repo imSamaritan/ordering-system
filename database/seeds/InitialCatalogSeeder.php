@@ -50,6 +50,11 @@ final class InitialCatalogSeeder extends AbstractSeed
 
     private function seedDefaultSupplier(): void
     {
+        $existingSupplier = $this->fetchRow("SELECT id FROM users WHERE role = 'supplier' LIMIT 1");
+        if ($existingSupplier) {
+            return;
+        }
+
         $email = $_ENV['SUPPLIER_EMAIL'] ?? 'supplier@freshproduce.co.za';
         $password = $_ENV['SUPPLIER_PASSWORD'] ?? 'Supplier@2026!';
 

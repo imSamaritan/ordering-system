@@ -24,6 +24,8 @@ final class CustomerProfileTest extends TestCase
     private AuthService $authService;
     /** @var list<int> */
     private array $createdUserIds = [];
+    /** @var list<int> */
+    private array $demotedSupplierIds = [];
 
     protected function setUp(): void
     {
@@ -42,6 +44,12 @@ final class CustomerProfileTest extends TestCase
 
         $this->db = $container->get(Connection::class);
         $this->authService = $container->get(AuthService::class);
+
+        foreach ($this->db->query("SELECT id FROM users WHERE role = 'supplier'")->fetchAll() as $row) {
+            $id = (int) $row['id'];
+            $this->demotedSupplierIds[] = $id;
+            $this->db->query("UPDATE users SET role = 'company' WHERE id = %i", $id);
+        }
     }
 
     protected function tearDown(): void
@@ -49,6 +57,9 @@ final class CustomerProfileTest extends TestCase
         foreach ($this->createdUserIds as $userId) {
             $this->db->query('DELETE FROM email_logs WHERE user_id = %i', $userId);
             $this->db->query('DELETE FROM users WHERE id = %i', $userId);
+        }
+        foreach ($this->demotedSupplierIds as $supplierId) {
+            $this->db->query("UPDATE users SET role = 'supplier' WHERE id = %i", $supplierId);
         }
     }
 

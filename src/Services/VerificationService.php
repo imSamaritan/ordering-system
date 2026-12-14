@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Repositories\EmailVerificationRepository;
+use App\Repositories\SupplierSetupTokenRepository;
 use App\Repositories\UserRepository;
 use DateTimeImmutable;
 
@@ -17,7 +18,8 @@ final class VerificationService
         private readonly UserRepository $userRepository,
         private readonly EmailService $emailService,
         private readonly string $appUrl,
-        private readonly string $appName
+        private readonly string $appName,
+        private readonly ?SupplierSetupTokenRepository $supplierSetupTokenRepository = null
     ) {
     }
 
@@ -113,6 +115,13 @@ HTML;
         $userId = (int) $record['user_id'];
         $this->verificationRepository->markUsed((int) $record['id']);
         $this->userRepository->markEmailVerified($userId);
+
+        if ($this->supplierSetupTokenRepository !== null) {
+            $user = $this->userRepository->findById($userId);
+            if ($user !== null && ($user['role'] ?? '') === 'supplier') {
+                $this->supplierSetupTokenRepository->markActiveTokensUsed($userId);
+            }
+        }
 
         return [
             'verified' => true,

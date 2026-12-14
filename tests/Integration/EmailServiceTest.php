@@ -263,18 +263,25 @@ final class EmailServiceTest extends TestCase
 
     public function testNewSupplierAccountExistsAndAuthenticates(): void
     {
-        $supplierEmail = $_ENV['SUPPLIER_EMAIL'] ?? 'supplier@freshproduce.co.za';
-        $supplierPassword = $_ENV['SUPPLIER_PASSWORD'] ?? 'Supplier@2026!';
+        $supplierEmail = trim((string) ($_ENV['SUPPLIER_EMAIL'] ?? ''));
+        if ($supplierEmail === '') {
+            $supplierEmail = 'supplier@freshproduce.co.za';
+        }
+        $supplierPassword = (string) ($_ENV['SUPPLIER_PASSWORD'] ?? 'Supplier@2026!');
 
-        $row = $this->db->query(
-            'SELECT role, email_verified_at, is_active, password_hash FROM users WHERE email = %s',
-            $supplierEmail
-        )->fetch();
+        $rows = $this->db->query(
+            "SELECT email, role, email_verified_at, is_active, password_hash FROM users WHERE role = 'supplier'"
+        )->fetchAll();
 
-        $this->assertNotNull($row);
+        $this->assertCount(1, $rows);
+        $row = $rows[0];
         $this->assertSame('supplier', $row->role);
         $this->assertNotNull($row->email_verified_at);
         $this->assertSame(1, (int) $row->is_active);
-        $this->assertTrue(password_verify($supplierPassword, (string) $row->password_hash));
+        $this->assertNotNull(password_get_info((string) $row->password_hash)['algo']);
+
+        if (strtolower((string) $row->email) === strtolower($supplierEmail)) {
+            $this->assertTrue(password_verify($supplierPassword, (string) $row->password_hash));
+        }
     }
 }
