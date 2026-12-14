@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use Dibi\Connection;
+use Throwable;
 
 final class UserRepository
 {
@@ -28,6 +29,100 @@ final class UserRepository
     {
         $row = $this->db->query('SELECT * FROM users WHERE email = %s', strtolower(trim($email)))->fetch();
         return $row ? $row->toArray() : null;
+    }
+
+    public function hasSupplier(): bool
+    {
+        $id = $this->db->query("SELECT id FROM users WHERE role = 'supplier' LIMIT 1")->fetchSingle();
+
+        return $id !== false && $id !== null;
+    }
+
+    public function hasVerifiedSupplier(): bool
+    {
+        $id = $this->db->query(
+            "SELECT id FROM users WHERE role = 'supplier' AND email_verified_at IS NOT NULL LIMIT 1"
+        )->fetchSingle();
+
+        return $id !== false && $id !== null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function findSupplier(): ?array
+    {
+        $row = $this->db->query(
+            "SELECT id, email, company_name, contact_name, email_verified_at, is_active
+             FROM users
+             WHERE role = 'supplier'
+             ORDER BY id ASC
+             LIMIT 1"
+        )->fetch();
+
+        return $row ? $row->toArray() : null;
+    }
+
+    /**
+     * Atomically creates the single supplier account, replacing any existing unverified
+     * supplier row (for mistyped-email recovery before verification).
+     * Returns null if a verified supplier already exists.
+     *
+     * @param array{
+     *   role: string,
+     *   company_name: ?string,
+     *   contact_name: string,
+     *   email: string,
+     *   phone: ?string,
+     *   location: ?string,
+     *   password_hash: string
+     * } $data
+     */
+    public function createOrReplaceUnverifiedSupplier(array $data): ?int
+    {
+        $this->db->begin();
+        try {
+            $existing = $this->db->query(
+                "SELECT id, email_verified_at FROM users WHERE role = 'supplier' LIMIT 1 FOR UPDATE"
+            )->fetch();
+
+            if ($existing) {
+                $existingRow = $existing->toArray();
+                if ($existingRow['email_verified_at'] !== null) {
+                    $this->db->rollback();
+
+                    return null;
+                }
+
+                $this->db->query(
+                    "DELETE FROM users WHERE id = %i AND role = 'supplier' AND email_verified_at IS NULL",
+                    (int) $existingRow['id']
+                );
+            }
+
+            $now = date('Y-m-d H:i:s');
+            $this->db->query('INSERT INTO users', [
+                'role' => 'supplier',
+                'company_name' => $data['company_name'],
+                'contact_name' => $data['contact_name'],
+                'email' => strtolower(trim($data['email'])),
+                'phone' => $data['phone'],
+                'location' => $data['location'],
+                'password_hash' => $data['password_hash'],
+                'email_verified_at' => null,
+                'is_active' => 1,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            $insertId = $this->db->getInsertId();
+            $this->db->commit();
+
+            return $insertId;
+        } catch (Throwable $e) {
+            $this->db->rollback();
+            throw $e;
+        }
     }
 
     /**

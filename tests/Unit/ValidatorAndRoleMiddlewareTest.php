@@ -57,6 +57,30 @@ final class ValidatorAndRoleMiddlewareTest extends TestCase
         $this->assertSame([], $errors);
     }
 
+    public function testRegistrationValidationAllowsSupplierWhenExplicitlyEnabledAndRequiresCompanyName(): void
+    {
+        $missingCompanyErrors = Validator::validateRegistration([
+            'role' => 'supplier',
+            'company_name' => '',
+            'contact_name' => 'Primary Supplier',
+            'email' => 'supplier@example.co.za',
+            'password' => 'StrongPass#2026',
+        ], true);
+
+        $this->assertArrayNotHasKey('role', $missingCompanyErrors);
+        $this->assertArrayHasKey('company_name', $missingCompanyErrors);
+
+        $validErrors = Validator::validateRegistration([
+            'role' => 'supplier',
+            'company_name' => 'Fresh Produce Wholesale SA',
+            'contact_name' => 'Primary Supplier',
+            'email' => 'supplier@example.co.za',
+            'password' => 'StrongPass#2026',
+        ], true);
+
+        $this->assertSame([], $validErrors);
+    }
+
     public function testRoleMiddlewareBlocksUnauthenticatedAndWrongRole(): void
     {
         $middleware = new RoleMiddleware('supplier');

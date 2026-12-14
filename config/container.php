@@ -18,6 +18,7 @@ use App\Repositories\OrderRepository;
 use App\Repositories\OrderTemplateRepository;
 use App\Repositories\PasswordResetRepository;
 use App\Repositories\ProductRepository;
+use App\Repositories\SupplierSetupTokenRepository;
 use App\Repositories\UserRepository;
 use App\Services\AuthService;
 use App\Services\EmailService;
@@ -246,6 +247,10 @@ return [
         $c->get(Connection::class)
     ),
 
+    SupplierSetupTokenRepository::class => static fn (ContainerInterface $c): SupplierSetupTokenRepository => new SupplierSetupTokenRepository(
+        $c->get(Connection::class)
+    ),
+
     EmailLogRepository::class => static fn (ContainerInterface $c): EmailLogRepository => new EmailLogRepository(
         $c->get(Connection::class)
     ),
@@ -272,7 +277,8 @@ return [
             $container->get(UserRepository::class),
             $container->get(EmailService::class),
             (string) ($settings['app']['url'] ?? 'http://localhost/projects/ordering-system'),
-            (string) ($settings['app']['name'] ?? 'Produce & Inventory Ordering System')
+            (string) ($settings['app']['name'] ?? 'Produce & Inventory Ordering System'),
+            $container->get(SupplierSetupTokenRepository::class)
         );
     },
 
@@ -303,7 +309,8 @@ return [
             (string) ($jwt['secret'] ?? ''),
             (int) ($jwt['ttl'] ?? 86400),
             (string) ($jwt['cookie_name'] ?? 'ordering_auth_token'),
-            (bool) ($settings['app']['debug'] ?? false)
+            (bool) ($settings['app']['debug'] ?? false),
+            $container->get(SupplierSetupTokenRepository::class)
         );
     },
 
@@ -352,9 +359,11 @@ return [
             $container->get(ProductRepository::class),
             $container->get(OrderRepository::class),
             $container->get(EmailService::class),
-            (string) ($settings['supplier']['email'] ?? 'supplier@freshproduce.co.za'),
+            (string) ($settings['supplier']['email'] ?? ''),
             (string) ($settings['app']['currency_symbol'] ?? 'R'),
-            (string) ($settings['app']['name'] ?? 'Produce & Inventory Ordering System')
+            (string) ($settings['app']['name'] ?? 'Produce & Inventory Ordering System'),
+            $container->get(UserRepository::class),
+            $container->get(LoggerInterface::class)
         );
     },
 

@@ -19,10 +19,13 @@ $env = static function (string $key, mixed $default = null): mixed {
     return $default;
 };
 
+$appEnv = strtolower(trim((string) $env('APP_ENV', 'local')));
+$defaultRateLimitEnabled = in_array($appEnv, ['local', 'development', 'testing'], true) ? 'false' : 'true';
+
 return [
     'app' => [
         'name' => (string) $env('APP_NAME', 'Fresh Produce'),
-        'env' => (string) $env('APP_ENV', 'local'),
+        'env' => $appEnv,
         'debug' => filter_var($env('APP_DEBUG', 'false'), FILTER_VALIDATE_BOOLEAN),
         'url' => rtrim((string) $env('APP_URL', 'http://localhost/projects/ordering-system'), '/'),
         'base_path' => rtrim((string) $env('APP_BASE_PATH', ''), '/'),
@@ -58,7 +61,7 @@ return [
         'dry_run' => filter_var($env('MAIL_DRY_RUN', 'false'), FILTER_VALIDATE_BOOLEAN),
     ],
     'supplier' => [
-        'email' => trim((string) $env('SUPPLIER_EMAIL', 'no-reply@asamaritan-order-management-sys.co.za')),
+        'email' => trim((string) ($env('SUPPLIER_EMAIL', '') ?? '')),
     ],
     'logging' => [
         'path' => (string) $env('LOG_PATH', dirname(__DIR__) . '/storage/logs/app.log'),
@@ -66,7 +69,7 @@ return [
         'level' => strtolower(trim((string) $env('LOG_LEVEL', ''))),
     ],
     'rate_limit' => [
-        'enabled' => filter_var($env('RATE_LIMIT_ENABLED', 'true'), FILTER_VALIDATE_BOOLEAN),
+        'enabled' => filter_var($env('RATE_LIMIT_ENABLED', $defaultRateLimitEnabled), FILTER_VALIDATE_BOOLEAN),
         'storage' => strtolower(trim((string) $env('RATE_LIMIT_STORAGE', ''))),
         'cache_dir' => (string) $env('RATE_LIMIT_CACHE_DIR', dirname(__DIR__) . '/storage/cache/rate_limits'),
         'trust_proxy_headers' => filter_var($env('RATE_LIMIT_TRUST_PROXY', 'false'), FILTER_VALIDATE_BOOLEAN),

@@ -1,9 +1,20 @@
 <?php
-/** @var string $basePath */
+/**
+ * @var string $basePath
+ * @var bool|null $supplierRegistrationOpen
+ * @var string|null $supplierInviteToken
+ * @var bool|null $hasPendingUnverifiedSupplier
+ */
 $base = $basePath ?? '';
+$supplierOpen = !empty($supplierRegistrationOpen);
+$inviteTokenValue = $supplierOpen ? (string) ($supplierInviteToken ?? '') : '';
+$pendingUnverifiedSupplier = $supplierOpen && !empty($hasPendingUnverifiedSupplier);
 ?>
 <section class="max-w-lg mx-auto px-4 py-6 sm:py-12">
-    <div class="bg-white dark:bg-stone-900 rounded-2xl shadow-sm border border-stone-200 dark:border-stone-800 p-5 sm:p-8" x-data="registerForm()">
+    <div
+        class="bg-white dark:bg-stone-900 rounded-2xl shadow-sm border border-stone-200 dark:border-stone-800 p-5 sm:p-8"
+        x-data="registerForm(<?= $supplierOpen ? 'true' : 'false' ?>, <?= htmlspecialchars(json_encode($inviteTokenValue, JSON_THROW_ON_ERROR), ENT_QUOTES, 'UTF-8') ?>)"
+    >
         <div class="mb-6">
             <h1 class="text-xl sm:text-2xl font-bold text-stone-900 dark:text-stone-100">Create Account</h1>
             <p class="mt-1 text-sm text-stone-600 dark:text-stone-400">Register as an individual customer or a wholesale company buyer.</p>
@@ -34,7 +45,7 @@ $base = $basePath ?? '';
 
                 <div>
                     <label class="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1.5">Account Type</label>
-                    <div class="grid grid-cols-2 gap-2.5 sm:gap-3">
+                    <div class="grid <?= $supplierOpen ? 'grid-cols-3' : 'grid-cols-2' ?> gap-2.5 sm:gap-3">
                         <button
                             type="button"
                             @click="role = 'customer'"
@@ -51,16 +62,38 @@ $base = $basePath ?? '';
                         >
                             Company / Business
                         </button>
+                        <?php if ($supplierOpen): ?>
+                            <button
+                                type="button"
+                                @click="role = 'supplier'"
+                                :class="role === 'supplier' ? 'border-emerald-600 bg-emerald-50 text-emerald-900 dark:border-emerald-500 dark:bg-emerald-950/70 dark:text-emerald-200' : 'border-stone-300 bg-white text-stone-700 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-300'"
+                                class="rounded-lg border px-2.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer text-center"
+                            >
+                                Supplier
+                            </button>
+                        <?php endif; ?>
                     </div>
                 </div>
 
-                <div x-show="role === 'company'" x-transition>
+                <?php if ($supplierOpen): ?>
+                    <div x-show="role === 'supplier'" x-transition class="rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/80 p-3.5 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
+                        <p class="font-semibold">Primary Supplier Onboarding</p>
+                        <p>This creates the single primary supplier account for the store and automatically routes order alerts to this email. Once verified, further supplier registrations are permanently blocked.</p>
+                    </div>
+                    <?php if ($pendingUnverifiedSupplier): ?>
+                        <div x-show="role === 'supplier'" x-transition class="rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 p-3.5 text-xs text-amber-900 dark:text-amber-200">
+                            An unverified supplier setup is currently pending. Re-submitting this form will replace the unverified entry (helpful if the email address was mistyped).
+                        </div>
+                    <?php endif; ?>
+                <?php endif; ?>
+
+                <div x-show="role === 'company' || role === 'supplier'" x-transition>
                     <label for="reg-company" class="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1">Company Name</label>
                     <input
                         id="reg-company"
                         type="text"
                         x-model="company_name"
-                        :required="role === 'company'"
+                        :required="role === 'company' || role === 'supplier'"
                         class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3.5 py-2.5 text-base sm:text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-600/20 outline-none"
                         placeholder="e.g. Green Valley Bistro (Pty) Ltd"
                     >
@@ -93,6 +126,22 @@ $base = $basePath ?? '';
                     >
                     <p x-show="fieldErrors.email" x-text="fieldErrors.email" class="mt-1 text-xs text-red-600 dark:text-red-400"></p>
                 </div>
+
+                <?php if ($supplierOpen): ?>
+                    <div x-show="role === 'supplier'" x-transition>
+                        <label for="reg-confirm-email" class="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1">Confirm Email Address</label>
+                        <input
+                            id="reg-confirm-email"
+                            type="email"
+                            x-model="confirm_email"
+                            :required="role === 'supplier'"
+                            autocomplete="email"
+                            class="w-full rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3.5 py-2.5 text-base sm:text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 focus:border-emerald-600 dark:focus:border-emerald-500 focus:ring-2 focus:ring-emerald-600/20 outline-none"
+                            placeholder="Re-enter supplier email address"
+                        >
+                        <p x-show="fieldErrors.confirm_email" x-text="fieldErrors.confirm_email" class="mt-1 text-xs text-red-600 dark:text-red-400"></p>
+                    </div>
+                <?php endif; ?>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>

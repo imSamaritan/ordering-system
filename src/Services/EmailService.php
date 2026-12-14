@@ -205,6 +205,17 @@ final class EmailService
         return $domain;
     }
 
+    public function recordFailure(
+        int $userId,
+        string $recipientEmail,
+        string $emailType,
+        string $subject,
+        string $errorMessage,
+        ?int $orderId = null
+    ): void {
+        $this->safeLog($userId, $recipientEmail, $emailType, $subject, 'failed', $errorMessage, $orderId);
+    }
+
     private function safeLog(
         int $userId,
         string $recipientEmail,

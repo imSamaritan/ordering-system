@@ -32,10 +32,50 @@ final class AuthController
 
     public function showRegister(Request $request, Response $response): Response
     {
+        $query = $request->getQueryParams();
+        $inviteToken = trim((string) ($query['supplier_invite'] ?? ''));
+        $validInvite = $inviteToken !== '' && $this->authService->isValidSupplierInviteToken($inviteToken);
+
         return $this->view->render($response, 'auth/register.php', [
             'title' => 'Create Account',
             'pageScript' => 'pages/auth.js',
+            'supplierRegistrationOpen' => $validInvite,
+            'supplierInviteToken' => $validInvite ? $inviteToken : '',
+            'hasPendingUnverifiedSupplier' => $validInvite && $this->authService->hasPendingUnverifiedSupplier(),
         ]);
+    }
+
+    public function showSupplierSetup(Request $request, Response $response): Response
+    {
+        return $this->view->render($response, 'auth/supplier-setup.php', [
+            'title' => 'Supplier Setup',
+            'pageScript' => 'pages/auth.js',
+            'setupAvailable' => $this->authService->isSupplierSetupAvailable(),
+        ]);
+    }
+
+    public function createSupplierSetupToken(Request $request, Response $response): Response
+    {
+        $data = $this->parsedBodyArray($request);
+        $providedSecret = (string) ($data['setup_secret'] ?? '');
+
+        $result = $this->authService->issueSupplierInviteToken($providedSecret);
+
+        if (!$result['ok']) {
+            return ResponseHelper::error(
+                $response,
+                $result['message'],
+                $result['status'],
+                $result['errors'] ?? []
+            );
+        }
+
+        return ResponseHelper::json($response, [
+            'message' => $result['message'],
+            'invite_token' => $result['invite_token'] ?? '',
+            'redirect_url' => $result['redirect_url'] ?? '',
+            'expires_at' => $result['expires_at'] ?? '',
+        ], $result['status']);
     }
 
     public function showVerifyEmail(Request $request, Response $response): Response
