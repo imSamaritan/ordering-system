@@ -150,11 +150,16 @@ final class SupplierDashboardController
         $initialEmailStatus = in_array($rawStatus, ['all', 'sent', 'failed'], true)
             ? $rawStatus
             : 'all';
+        $rawAudience = isset($query['audience']) ? strtolower(trim((string) $query['audience'])) : 'all';
+        $initialEmailAudience = in_array($rawAudience, ['all', 'supplier', 'customer'], true)
+            ? $rawAudience
+            : 'all';
 
         return $this->view->render($response, 'supplier/email_reports.php', [
             'title' => 'Supplier Email Reports',
             'pageScript' => 'pages/supplierEmailReports.js',
             'initialEmailStatus' => $initialEmailStatus,
+            'initialEmailAudience' => $initialEmailAudience,
             'authUser' => $request->getAttribute('auth_user'),
         ]);
     }

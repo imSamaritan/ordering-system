@@ -49,15 +49,18 @@ final class OrderService
      * Resolves the supplier notification email directly from the primary supplier row in users.
      * Never falls back to .env when a supplier row exists in the database and is deactivated.
      *
-     * @return array{ok: bool, email?: string, name?: string, error?: string}
+     * @return array{ok: bool, user_id?: ?int, email?: string, name?: string, error?: string}
      */
     private function resolveSupplierRecipient(): array
     {
         $supplier = $this->userRepository?->findSupplier();
         if ($supplier !== null) {
+            $supplierUserId = (int) ($supplier['id'] ?? 0);
+
             if ((int) ($supplier['is_active'] ?? 0) !== 1) {
                 return [
                     'ok' => false,
+                    'user_id' => $supplierUserId > 0 ? $supplierUserId : null,
                     'email' => (string) ($supplier['email'] ?? ''),
                     'error' => 'Primary supplier account is deactivated; supplier notification email was not sent.',
                 ];
@@ -67,6 +70,7 @@ final class OrderService
             if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
                 return [
                     'ok' => false,
+                    'user_id' => $supplierUserId > 0 ? $supplierUserId : null,
                     'email' => $email,
                     'error' => 'Primary supplier account has an invalid email address.',
                 ];
@@ -78,6 +82,7 @@ final class OrderService
 
             return [
                 'ok' => true,
+                'user_id' => $supplierUserId > 0 ? $supplierUserId : null,
                 'email' => $email,
                 'name' => $displayName,
             ];
@@ -87,6 +92,7 @@ final class OrderService
         if ($fallbackEmail !== '' && filter_var($fallbackEmail, FILTER_VALIDATE_EMAIL) !== false) {
             return [
                 'ok' => true,
+                'user_id' => null,
                 'email' => $fallbackEmail,
                 'name' => 'Supplier Team',
             ];
@@ -94,6 +100,7 @@ final class OrderService
 
         return [
             'ok' => false,
+            'user_id' => null,
             'email' => '',
             'error' => 'No active supplier account or fallback SUPPLIER_EMAIL is configured.',
         ];
@@ -501,6 +508,7 @@ HTML;
 
         $supplierSubject = "New Order {$orderNumber} — {$totalFormatted}";
         $recipient = $this->resolveSupplierRecipient();
+        $supplierLogUserId = $recipient['user_id'] ?? $userId;
         if (!$recipient['ok']) {
             $reason = $recipient['error'] ?? 'Unable to resolve supplier notification recipient.';
             $this->logger?->error('[OrderService] Supplier order alert failed: ' . $reason, [
@@ -508,7 +516,7 @@ HTML;
                 'order_number' => $orderNumber,
             ]);
             $this->emailService->recordFailure(
-                $userId,
+                $supplierLogUserId,
                 $recipient['email'] ?? '',
                 'supplier_order_alert',
                 $supplierSubject,
@@ -518,7 +526,7 @@ HTML;
             $supplierRes = ['sent' => false, 'error' => $reason];
         } else {
             $supplierRes = $this->emailService->send(
-                $userId,
+                $supplierLogUserId,
                 $recipient['email'] ?? '',
                 $recipient['name'] ?? 'Supplier Team',
                 'supplier_order_alert',
@@ -1287,6 +1295,7 @@ HTML;
 
         $supplierCancelSubject = "Order Cancelled by Buyer: {$orderNumber}";
         $recipient = $this->resolveSupplierRecipient();
+        $supplierLogUserId = $recipient['user_id'] ?? $userId;
         if (!$recipient['ok']) {
             $cancelError = $recipient['error'] ?? 'Unable to resolve supplier notification recipient.';
             $this->logger?->error('[OrderService] Supplier cancellation alert failed: ' . $cancelError, [
@@ -1294,7 +1303,7 @@ HTML;
                 'order_number' => $orderNumber,
             ]);
             $this->emailService->recordFailure(
-                $userId,
+                $supplierLogUserId,
                 $recipient['email'] ?? '',
                 'supplier_order_cancelled',
                 $supplierCancelSubject,
@@ -1304,7 +1313,7 @@ HTML;
             $supplierRes = ['sent' => false, 'error' => $cancelError];
         } else {
             $supplierRes = $this->emailService->send(
-                $userId,
+                $supplierLogUserId,
                 $recipient['email'] ?? '',
                 $recipient['name'] ?? 'Supplier Team',
                 'supplier_order_cancelled',

@@ -24,6 +24,7 @@ import {
   getDeliveryUrgencyBadgeClass,
   getDeliveryUrgencyLabel,
 } from '../shared/orderProgress.js';
+import { popModalHistory, pushModalHistory } from '../shared/modalHistory.js';
 import {
   loadPersistedOption,
   savePersistedOption,
@@ -589,6 +590,13 @@ export function supplierDashboardPage(
         await this.loadOrdersQueue(false);
       }
 
+      const deepLinkOrderRaw = new URLSearchParams(window.location.search).get('order');
+      const deepLinkOrderId = deepLinkOrderRaw !== null ? Number(deepLinkOrderRaw) : 0;
+      if (Number.isInteger(deepLinkOrderId) && deepLinkOrderId > 0) {
+        syncUrlQueryParam('order', '', '');
+        void this.openOrderModal(deepLinkOrderId);
+      }
+
       const highlightOrder = (orderId: number): void => {
         if (!this.highlightedOrderIds.includes(orderId)) {
           this.highlightedOrderIds = [...this.highlightedOrderIds, orderId];
@@ -768,7 +776,7 @@ export function supplierDashboardPage(
       }
       const currentUrl = `${window.location.pathname}${window.location.search}`;
       if (currentUrl !== targetUrl) {
-        window.history.replaceState({}, '', targetUrl);
+        window.history.replaceState(window.history.state, '', targetUrl);
       }
 
       if (tab === 'orders') {
@@ -1295,6 +1303,9 @@ export function supplierDashboardPage(
 
     async openOrderModal(orderId: number): Promise<void> {
       this.orderModalOpen = true;
+      pushModalHistory('supplier:order-detail', () => {
+        this.closeOrderModal();
+      });
       this.orderModalLoading = true;
       this.orderModalError = '';
       this.orderModalStale = false;
@@ -1317,6 +1328,7 @@ export function supplierDashboardPage(
 
     closeOrderModal(): void {
       this.orderModalOpen = false;
+      popModalHistory('supplier:order-detail');
       this.orderModalStale = false;
       this.activeOrder = null;
       this.orderModalError = '';
@@ -1558,6 +1570,9 @@ export function supplierDashboardPage(
         input.value = '';
       }
       this.productModalOpen = true;
+      pushModalHistory('supplier:product-modal', () => {
+        this.closeProductModal();
+      });
     },
 
     openEditProductModal(product: Product): void {
@@ -1581,10 +1596,14 @@ export function supplierDashboardPage(
         input.value = '';
       }
       this.productModalOpen = true;
+      pushModalHistory('supplier:product-modal', () => {
+        this.closeProductModal();
+      });
     },
 
     closeProductModal(): void {
       this.productModalOpen = false;
+      popModalHistory('supplier:product-modal');
       this.productFormErrors = {};
       this.uploadingProductImage = false;
       this.productImageUploadError = '';
@@ -1726,6 +1745,7 @@ export function supplierDashboardPage(
 
         toast.push(res.data?.message ?? 'Product saved.', 'success');
         this.productModalOpen = false;
+        popModalHistory('supplier:product-modal');
         suppressOwnSyncToast();
         broadcastSyncSignal('inventory');
         const refreshJobs: Array<Promise<void>> = [this.loadInventory(true)];

@@ -16,6 +16,8 @@ import {
   type SupplierSyncPayload,
 } from '../shared/liveSync.js';
 import { buildOrderProgress } from '../shared/orderProgress.js';
+import { popModalHistory, pushModalHistory } from '../shared/modalHistory.js';
+import { syncUrlQueryParam } from '../shared/viewState.js';
 import type {
   Order,
   OrderItem,
@@ -222,6 +224,13 @@ export function supplierInvoicesPage(
 
       await this.loadInvoices(false);
 
+      const deepLinkOrderRaw = urlParams.get('order');
+      const deepLinkOrderId = deepLinkOrderRaw !== null ? Number(deepLinkOrderRaw) : 0;
+      if (Number.isInteger(deepLinkOrderId) && deepLinkOrderId > 0) {
+        syncUrlQueryParam('order', '', '');
+        void this.openOrderModal(deepLinkOrderId);
+      }
+
       const highlightOrder = (orderId: number): void => {
         if (!this.highlightedOrderIds.includes(orderId)) {
           this.highlightedOrderIds = [...this.highlightedOrderIds, orderId];
@@ -304,7 +313,7 @@ export function supplierInvoicesPage(
       const targetUrl = `${base}/supplier/orders/invoices?tab=${tab}`;
       const currentUrl = `${window.location.pathname}${window.location.search}`;
       if (currentUrl !== targetUrl) {
-        window.history.replaceState({}, '', targetUrl);
+        window.history.replaceState(window.history.state, '', targetUrl);
       }
 
       await this.loadInvoices(true);
@@ -518,6 +527,9 @@ export function supplierInvoicesPage(
 
     async openOrderModal(orderId: number): Promise<void> {
       this.orderModalOpen = true;
+      pushModalHistory('supplier:invoice-detail', () => {
+        this.closeOrderModal();
+      });
       this.orderModalLoading = true;
       this.orderModalError = '';
       this.activeOrder = null;
@@ -538,6 +550,7 @@ export function supplierInvoicesPage(
 
     closeOrderModal(): void {
       this.orderModalOpen = false;
+      popModalHistory('supplier:invoice-detail');
       this.activeOrder = null;
       this.orderModalError = '';
     },

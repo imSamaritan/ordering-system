@@ -84,6 +84,44 @@ final class AccountProfileController
             ? max(1, min(50, (int) $query['per_page']))
             : 10;
 
+        $isSupplier = (string) ($user['role'] ?? '') === 'supplier';
+        if ($isSupplier) {
+            $audience = isset($query['audience']) && trim((string) $query['audience']) !== ''
+                ? strtolower(trim((string) $query['audience']))
+                : 'all';
+
+            if (!in_array($audience, ['all', 'supplier', 'customer'], true)) {
+                return ResponseHelper::error($response, 'Invalid audience filter. Allowed: all, supplier, customer.', 422, [
+                    'audience' => 'Invalid audience filter. Allowed: all, supplier, customer.',
+                ]);
+            }
+
+            $logPage = $this->emailLogRepository->findPaginatedForSupplier($userId, $page, $perPage, [
+                'status' => $status,
+                'audience' => $audience,
+                'search' => $search !== '' ? $search : null,
+            ]);
+            $statusCounts = $this->emailLogRepository->getStatusCountsForSupplier(
+                $userId,
+                $audience,
+                $search !== '' ? $search : null
+            );
+            $audienceCounts = $this->emailLogRepository->getAudienceCountsForSupplier(
+                $userId,
+                $search !== '' ? $search : null
+            );
+
+            return ResponseHelper::json($response, [
+                'user' => UserRepository::toPublicArray($user),
+                'notifications' => $logPage['items'],
+                'status_counts' => $statusCounts,
+                'audience' => $audience,
+                'audience_counts' => $audienceCounts,
+                'pagination' => $logPage['pagination'],
+                'timezone_label' => Timezone::label($this->timezone),
+            ]);
+        }
+
         $logPage = $this->emailLogRepository->findPaginatedByUserId($userId, $page, $perPage, [
             'status' => $status,
             'search' => $search !== '' ? $search : null,

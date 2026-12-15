@@ -160,6 +160,7 @@ final class EmailReportsTest extends TestCase
         $this->assertCount(1, $failedData['notifications']);
         $this->assertSame('failed', $failedData['notifications'][0]['status']);
         $this->assertSame("Security Alert #{$suffix}-3", $failedData['notifications'][0]['subject']);
+        $this->assertSame('SMTP timeout', $failedData['notifications'][0]['error_message']);
 
         // 6. Search filter + status=sent
         $searchRes = $this->app->handle(
@@ -201,12 +202,12 @@ final class EmailReportsTest extends TestCase
 
         $supplierPage = $this->app->handle(
             $reqFactory->createServerRequest('GET', '/supplier/email-reports')
-                ->withQueryParams(['status' => 'failed'])
+                ->withQueryParams(['status' => 'failed', 'audience' => 'customer'])
                 ->withCookieParams([$cookieName => $supplierToken])
         );
         $this->assertSame(200, $supplierPage->getStatusCode());
         $supplierHtml = (string) $supplierPage->getBody();
-        $this->assertStringContainsString("emailReportsPanel('failed', true, true)", $supplierHtml);
+        $this->assertStringContainsString("emailReportsPanel('failed', true, true, 'customer')", $supplierHtml);
         $this->assertStringContainsString('data-supplier-tab="email-reports"', $supplierHtml);
 
         $supplierApiRes = $this->app->handle(
@@ -219,5 +220,45 @@ final class EmailReportsTest extends TestCase
         $this->assertSame($supplierEmail, $supplierApi['user']['email']);
         $this->assertCount(1, $supplierApi['notifications']);
         $this->assertSame("Supplier Alert #{$suffix}", $supplierApi['notifications'][0]['subject']);
+        $this->assertSame('supplier', $supplierApi['notifications'][0]['audience']);
+        $this->assertSame(1, $supplierApi['audience_counts']['supplier']);
+
+        // 9. Supplier dual-stream: sees outbound customer order emails, but NEVER customer security emails
+        $supplierAllForSuffix = $this->app->handle(
+            $reqFactory->createServerRequest('GET', '/api/v1/profile/email-reports')
+                ->withQueryParams(['audience' => 'all', 'search' => $suffix])
+                ->withCookieParams([$cookieName => $supplierToken])
+        );
+        $this->assertSame(200, $supplierAllForSuffix->getStatusCode());
+        $dualData = json_decode((string) $supplierAllForSuffix->getBody(), true)['data'];
+        // Expects: 1 supplier_order_alert + 2 customer order emails (order_confirmation, order_status_update),
+        // excluding customer's password_changed security email.
+        $this->assertSame(3, $dualData['audience_counts']['all']);
+        $this->assertSame(1, $dualData['audience_counts']['supplier']);
+        $this->assertSame(2, $dualData['audience_counts']['customer']);
+        $subjects = array_column($dualData['notifications'], 'subject');
+        $this->assertContains("Supplier Alert #{$suffix}", $subjects);
+        $this->assertContains("Order Confirmation #{$suffix}-1", $subjects);
+        $this->assertContains("Order Dispatched #{$suffix}-2", $subjects);
+        $this->assertNotContains("Security Alert #{$suffix}-3", $subjects);
+
+        // 10. Supplier audience=customer filter returns only customer order emails
+        $customerStreamRes = $this->app->handle(
+            $reqFactory->createServerRequest('GET', '/api/v1/profile/email-reports')
+                ->withQueryParams(['audience' => 'customer', 'search' => $suffix])
+                ->withCookieParams([$cookieName => $supplierToken])
+        );
+        $this->assertSame(200, $customerStreamRes->getStatusCode());
+        $customerStreamData = json_decode((string) $customerStreamRes->getBody(), true)['data'];
+        $this->assertCount(2, $customerStreamData['notifications']);
+        $this->assertSame('customer', $customerStreamData['notifications'][0]['audience']);
+
+        // 11. Invalid audience filter returns 422
+        $invalidAudienceRes = $this->app->handle(
+            $reqFactory->createServerRequest('GET', '/api/v1/profile/email-reports')
+                ->withQueryParams(['audience' => 'everyone'])
+                ->withCookieParams([$cookieName => $supplierToken])
+        );
+        $this->assertSame(422, $invalidAudienceRes->getStatusCode());
     }
 }

@@ -579,6 +579,7 @@ export interface SupplierAnalyticsPayload {
 }
 
 export type EmailReportStatusFilter = 'all' | 'sent' | 'failed';
+export type EmailReportAudienceFilter = 'all' | 'supplier' | 'customer';
 
 export interface EmailReportStatusCounts {
   all: number;
@@ -586,15 +587,26 @@ export interface EmailReportStatusCounts {
   failed: number;
 }
 
+export interface EmailReportAudienceCounts {
+  all: number;
+  supplier: number;
+  customer: number;
+}
+
 export interface EmailNotificationLog {
   id: number;
   order_id: number | null;
   order_number: string | null;
+  order_status?: OrderStatus | null;
   recipient_email: string;
   email_type: string;
   subject: string;
   status: 'sent' | 'failed';
+  error_message?: string | null;
   sent_at: string;
+  audience?: 'supplier' | 'customer';
+  buyer_name?: string | null;
+  buyer_email?: string | null;
 }
 
 export interface NotificationPagination {
@@ -615,6 +627,8 @@ export interface EmailReportsPayload {
   user: User;
   notifications: EmailNotificationLog[];
   status_counts: EmailReportStatusCounts;
+  audience?: EmailReportAudienceFilter;
+  audience_counts?: EmailReportAudienceCounts;
   pagination: NotificationPagination;
   timezone_label: string;
 }

@@ -107,4 +107,72 @@ describe('emailReportsPanel component', () => {
     await panel.clearSearch();
     expect(panel.searchQuery).toBe('');
   });
+
+  it('supports supplier audience filtering and builds deep-link URLs for orders and invoices', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () =>
+        Promise.resolve({
+          success: true,
+          data: {
+            user: authStore.user,
+            notifications: [],
+            status_counts: { all: 5, sent: 4, failed: 1 },
+            audience: 'customer',
+            audience_counts: { all: 5, supplier: 2, customer: 3 },
+            pagination: { page: 1, per_page: 10, total: 3, total_pages: 1 },
+            timezone_label: 'SAST',
+          },
+        }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const panel = emailReportsPanel('all', false, false, 'all');
+    await panel.selectAudience('customer');
+
+    expect(panel.audienceFilter).toBe('customer');
+    expect(panel.audienceCount('supplier')).toBe(2);
+    expect(panel.audienceCount('customer')).toBe(3);
+    const [calledUrl] = fetchMock.mock.calls[0] as [string];
+    expect(calledUrl).toContain('audience=customer');
+
+    const openOrderUrl = panel.getDocumentUrl({
+      id: 1,
+      order_id: 42,
+      order_number: 'ORD-0042',
+      order_status: 'pending',
+      recipient_email: 'supplier@freshproduce.co.za',
+      email_type: 'supplier_order_alert',
+      subject: 'New Order ORD-0042',
+      status: 'sent',
+      sent_at: '2026-12-14 10:00:00',
+    });
+    expect(openOrderUrl).toBe('/supplier?tab=orders&order=42');
+
+    const closedInvoiceUrl = panel.getDocumentUrl({
+      id: 2,
+      order_id: 43,
+      order_number: 'ORD-0043',
+      order_status: 'delivered',
+      recipient_email: 'buyer@example.co.za',
+      email_type: 'order_status_update',
+      subject: 'Order ORD-0043 Update: Delivered',
+      status: 'sent',
+      sent_at: '2026-12-14 11:00:00',
+    });
+    expect(closedInvoiceUrl).toBe('/supplier/orders/invoices?tab=delivered&order=43');
+
+    const securityUrl = panel.getDocumentUrl({
+      id: 3,
+      order_id: null,
+      order_number: null,
+      order_status: null,
+      recipient_email: 'supplier@freshproduce.co.za',
+      email_type: 'password_changed',
+      subject: 'Password updated',
+      status: 'sent',
+      sent_at: '2026-12-14 12:00:00',
+    });
+    expect(securityUrl).toBeNull();
+  });
 });
