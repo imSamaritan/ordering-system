@@ -408,11 +408,10 @@ export function cartDrawer(): CartDrawerComponent {
 
     openSavedLists(event: Event): void {
       const cart = window.Alpine.store('cart');
-      cart.close();
-
       const dashboardPath = `${getBasePath()}/dashboard`;
       if (window.location.pathname === dashboardPath) {
         event.preventDefault();
+        cart.close();
         window.dispatchEvent(new CustomEvent('open-saved-lists-tab'));
       }
     },

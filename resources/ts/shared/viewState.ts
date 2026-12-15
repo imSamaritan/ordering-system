@@ -116,7 +116,7 @@ export function syncUrlQueryParam(paramName: string, value: string, defaultValue
     const nextUrl = `${url.pathname}${url.search}${url.hash}`;
     const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (nextUrl !== currentUrl) {
-      window.history.replaceState({}, '', nextUrl);
+      window.history.replaceState(window.history.state, '', nextUrl);
     }
   } catch {
     // Ignore invalid URL environments (e.g. opaque origins).

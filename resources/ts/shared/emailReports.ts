@@ -1,5 +1,7 @@
 import type {
   EmailNotificationLog,
+  EmailReportAudienceCounts,
+  EmailReportAudienceFilter,
   EmailReportStatusCounts,
   EmailReportStatusFilter,
   EmailReportsPayload,
@@ -15,6 +17,11 @@ export interface EmailReportStatusTab {
   label: string;
 }
 
+export interface EmailReportAudienceTab {
+  id: EmailReportAudienceFilter;
+  label: string;
+}
+
 export interface EmailReportsComponent {
   loaded: boolean;
   loading: boolean;
@@ -26,6 +33,11 @@ export interface EmailReportsComponent {
   statusFilter: EmailReportStatusFilter;
   statusTabs: readonly EmailReportStatusTab[];
   statusCounts: EmailReportStatusCounts;
+
+  audienceFilter: EmailReportAudienceFilter;
+  audienceTabs: readonly EmailReportAudienceTab[];
+  audienceCounts: EmailReportAudienceCounts;
+
   searchQuery: string;
 
   notifications: EmailNotificationLog[];
@@ -41,17 +53,25 @@ export interface EmailReportsComponent {
   init(): void;
   loadReports(page?: number, showFullLoader?: boolean): Promise<void>;
   selectStatus(status: EmailReportStatusFilter): Promise<void>;
+  selectAudience(audience: EmailReportAudienceFilter): Promise<void>;
   applySearch(): Promise<void>;
   clearSearch(): Promise<void>;
   goToPage(page: number): Promise<void>;
   changePerPage(perPage: number): Promise<void>;
   statusCount(status: EmailReportStatusFilter): number;
   statusTabButtonClass(status: EmailReportStatusFilter): string;
+  audienceCount(audience: EmailReportAudienceFilter): number;
+  audienceTabButtonClass(audience: EmailReportAudienceFilter): string;
   activeStatusLabel(): string;
   formatEmailType(emailType: string): string;
   emailTypeBadgeClass(emailType: string): string;
   notificationStatusClass(status: string): string;
   formatSentAt(sentAt: string): string;
+  getDocumentUrl(item: EmailNotificationLog): string | null;
+  getDocumentLabel(item: EmailNotificationLog): string;
+  openNotificationDocument(item: EmailNotificationLog, event?: Event): void;
+  formatAudienceLabel(item: EmailNotificationLog): string;
+  audienceBadgeClass(item: EmailNotificationLog): string;
 }
 
 const STATUS_TABS: readonly EmailReportStatusTab[] = [
@@ -60,10 +80,22 @@ const STATUS_TABS: readonly EmailReportStatusTab[] = [
   { id: 'failed', label: 'Failed' },
 ];
 
+const AUDIENCE_TABS: readonly EmailReportAudienceTab[] = [
+  { id: 'all', label: 'All Emails' },
+  { id: 'supplier', label: 'Supplier Alerts' },
+  { id: 'customer', label: 'Customer Notifications' },
+];
+
 const EMPTY_STATUS_COUNTS: EmailReportStatusCounts = {
   all: 0,
   sent: 0,
   failed: 0,
+};
+
+const EMPTY_AUDIENCE_COUNTS: EmailReportAudienceCounts = {
+  all: 0,
+  supplier: 0,
+  customer: 0,
 };
 
 const EMPTY_PAGINATION: NotificationPagination = {
@@ -73,6 +105,8 @@ const EMPTY_PAGINATION: NotificationPagination = {
   total_pages: 1,
 };
 
+const INVOICE_STATUSES = new Set(['delivered', 'declined', 'cancelled']);
+
 function normalizeStatusFilter(status: unknown): EmailReportStatusFilter {
   if (status === 'sent' || status === 'failed') {
     return status;
@@ -80,14 +114,47 @@ function normalizeStatusFilter(status: unknown): EmailReportStatusFilter {
   return 'all';
 }
 
+function normalizeAudienceFilter(audience: unknown): EmailReportAudienceFilter {
+  if (audience === 'supplier' || audience === 'customer') {
+    return audience;
+  }
+  return 'all';
+}
+
 export function emailReportsPanel(
   initialStatus: unknown = 'all',
   autoLoad: unknown = false,
-  syncUrl: unknown = false
+  syncUrl: unknown = false,
+  initialAudience: unknown = 'all'
 ): EmailReportsComponent {
   const initialNormalized = normalizeStatusFilter(initialStatus);
+  const initialAudienceNormalized = normalizeAudienceFilter(initialAudience);
   const shouldAutoLoad = autoLoad === true;
   const shouldSyncUrl = syncUrl === true;
+
+  const syncSupplierEmailReportsUrl = (
+    status: EmailReportStatusFilter,
+    audience: EmailReportAudienceFilter
+  ): void => {
+    if (!shouldSyncUrl) {
+      return;
+    }
+    const base = getBasePath();
+    const params = new URLSearchParams();
+    if (status !== 'all') {
+      params.set('status', status);
+    }
+    if (audience !== 'all') {
+      params.set('audience', audience);
+    }
+    const query = params.toString();
+    const targetUrl =
+      query !== '' ? `${base}/supplier/email-reports?${query}` : `${base}/supplier/email-reports`;
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (currentUrl !== targetUrl) {
+      window.history.replaceState(window.history.state, '', targetUrl);
+    }
+  };
 
   return {
     loaded: false,
@@ -100,6 +167,11 @@ export function emailReportsPanel(
     statusFilter: initialNormalized,
     statusTabs: STATUS_TABS,
     statusCounts: { ...EMPTY_STATUS_COUNTS },
+
+    audienceFilter: initialAudienceNormalized,
+    audienceTabs: AUDIENCE_TABS,
+    audienceCounts: { ...EMPTY_AUDIENCE_COUNTS },
+
     searchQuery: '',
 
     notifications: [],
@@ -177,6 +249,9 @@ export function emailReportsPanel(
       try {
         const params = new URLSearchParams();
         params.set('status', this.statusFilter);
+        if (this.isSupplierAccount || shouldSyncUrl) {
+          params.set('audience', this.audienceFilter);
+        }
         params.set('page', String(Math.max(1, targetPage)));
         params.set('per_page', String(this.pagination.per_page));
         const trimmedSearch = this.searchQuery.trim();
@@ -195,6 +270,12 @@ export function emailReportsPanel(
         this.profileUser = res.data.user;
         this.notifications = res.data.notifications ?? [];
         this.statusCounts = res.data.status_counts ?? { ...EMPTY_STATUS_COUNTS };
+        if (res.data.audience_counts) {
+          this.audienceCounts = res.data.audience_counts;
+        }
+        if (res.data.audience) {
+          this.audienceFilter = normalizeAudienceFilter(res.data.audience);
+        }
         this.pagination = res.data.pagination ?? { ...EMPTY_PAGINATION };
         this.timezoneLabel = res.data.timezone_label || 'SAST';
         this.loaded = true;
@@ -217,19 +298,17 @@ export function emailReportsPanel(
         return;
       }
       this.statusFilter = normalized;
+      syncSupplierEmailReportsUrl(this.statusFilter, this.audienceFilter);
+      await this.loadReports(1, false);
+    },
 
-      if (shouldSyncUrl) {
-        const base = getBasePath();
-        const targetUrl =
-          normalized === 'all'
-            ? `${base}/supplier/email-reports`
-            : `${base}/supplier/email-reports?status=${normalized}`;
-        const currentUrl = `${window.location.pathname}${window.location.search}`;
-        if (currentUrl !== targetUrl) {
-          window.history.replaceState({}, '', targetUrl);
-        }
+    async selectAudience(audience: EmailReportAudienceFilter): Promise<void> {
+      const normalized = normalizeAudienceFilter(audience);
+      if (this.audienceFilter === normalized && this.loaded) {
+        return;
       }
-
+      this.audienceFilter = normalized;
+      syncSupplierEmailReportsUrl(this.statusFilter, this.audienceFilter);
       await this.loadReports(1, false);
     },
 
@@ -281,6 +360,30 @@ export function emailReportsPanel(
       return 'bg-stone-900 dark:bg-emerald-600 text-white border-stone-900 dark:border-emerald-600';
     },
 
+    audienceCount(audience: EmailReportAudienceFilter): number {
+      if (audience === 'supplier') {
+        return this.audienceCounts.supplier;
+      }
+      if (audience === 'customer') {
+        return this.audienceCounts.customer;
+      }
+      return this.audienceCounts.all;
+    },
+
+    audienceTabButtonClass(audience: EmailReportAudienceFilter): string {
+      const isActive = this.audienceFilter === audience;
+      if (!isActive) {
+        return 'bg-stone-50 dark:bg-stone-950 text-stone-700 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800';
+      }
+      if (audience === 'customer') {
+        return 'bg-sky-700 dark:bg-sky-600 text-white border-sky-700 dark:border-sky-600';
+      }
+      if (audience === 'supplier') {
+        return 'bg-emerald-800 dark:bg-emerald-600 text-white border-emerald-800 dark:border-emerald-600';
+      }
+      return 'bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 border-stone-900 dark:border-stone-100';
+    },
+
     activeStatusLabel(): string {
       if (this.statusFilter === 'sent') {
         return 'Sent';
@@ -311,6 +414,72 @@ export function emailReportsPanel(
         return '—';
       }
       return `${sentAt} ${this.timezoneLabel}`;
+    },
+
+    getDocumentUrl(item: EmailNotificationLog): string | null {
+      if (!item.order_id) {
+        return null;
+      }
+      const base = getBasePath();
+      if (this.isSupplierAccount) {
+        if (item.order_status && INVOICE_STATUSES.has(item.order_status)) {
+          return `${base}/supplier/orders/invoices?tab=${encodeURIComponent(item.order_status)}&order=${item.order_id}`;
+        }
+        return `${base}/supplier?tab=orders&order=${item.order_id}`;
+      }
+      return `${base}/dashboard?order=${item.order_id}`;
+    },
+
+    getDocumentLabel(item: EmailNotificationLog): string {
+      if (this.isSupplierAccount && item.order_status && INVOICE_STATUSES.has(item.order_status)) {
+        return 'View Invoice';
+      }
+      return 'View Order';
+    },
+
+    openNotificationDocument(item: EmailNotificationLog, event?: Event): void {
+      if (!item.order_id) {
+        return;
+      }
+
+      if (event instanceof MouseEvent) {
+        if (
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          event.button !== 0
+        ) {
+          return;
+        }
+      }
+
+      if (!this.isSupplierAccount) {
+        event?.preventDefault();
+        window.dispatchEvent(
+          new CustomEvent('customer-dashboard:open-order', {
+            detail: { orderId: item.order_id },
+          })
+        );
+        return;
+      }
+
+      const url = this.getDocumentUrl(item);
+      if (url) {
+        event?.preventDefault();
+        window.location.assign(url);
+      }
+    },
+
+    formatAudienceLabel(item: EmailNotificationLog): string {
+      return item.audience === 'customer' ? 'To Buyer' : 'To Supplier';
+    },
+
+    audienceBadgeClass(item: EmailNotificationLog): string {
+      if (item.audience === 'customer') {
+        return 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/80';
+      }
+      return 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/80';
     },
   };
 }

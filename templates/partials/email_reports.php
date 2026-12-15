@@ -5,18 +5,24 @@
  *
  * Optional variables:
  * @var string|null $emailReportsInitialStatus 'all' | 'sent' | 'failed'
+ * @var string|null $emailReportsInitialAudience 'all' | 'supplier' | 'customer'
  * @var bool|null $emailReportsAutoLoad Whether to fetch immediately on init
- * @var bool|null $emailReportsSyncUrl Whether to sync ?status= in URL
+ * @var bool|null $emailReportsSyncUrl Whether to sync ?status=&audience= in URL
  */
 $allowedStatuses = ['all', 'sent', 'failed'];
 $initialStatus = in_array($emailReportsInitialStatus ?? 'all', $allowedStatuses, true)
     ? (string) ($emailReportsInitialStatus ?? 'all')
     : 'all';
+$allowedAudiences = ['all', 'supplier', 'customer'];
+$initialAudience = in_array($emailReportsInitialAudience ?? 'all', $allowedAudiences, true)
+    ? (string) ($emailReportsInitialAudience ?? 'all')
+    : 'all';
 $autoLoadFlag = ($emailReportsAutoLoad ?? false) ? 'true' : 'false';
 $syncUrlFlag = ($emailReportsSyncUrl ?? false) ? 'true' : 'false';
+$defaultDocumentHref = ($basePath ?? '') . (($supplierNavMode ?? '') === 'email_reports' ? '/supplier' : '/dashboard');
 ?>
 <div
-    x-data="emailReportsPanel('<?= $initialStatus ?>', <?= $autoLoadFlag ?>, <?= $syncUrlFlag ?>)"
+    x-data="emailReportsPanel('<?= $initialStatus ?>', <?= $autoLoadFlag ?>, <?= $syncUrlFlag ?>, '<?= $initialAudience ?>')"
     class="space-y-5 sm:space-y-6"
     data-email-reports-panel="true"
 >
@@ -71,8 +77,37 @@ $syncUrlFlag = ($emailReportsSyncUrl ?? false) ? 'true' : 'false';
             </div>
         </div>
 
-        <!-- Status Breadcrumb Pills (All / Sent / Failed) & Search Filter -->
+        <!-- Filters Card: Supplier Audience Stream + Status Breadcrumb Pills + Search -->
         <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 shadow-xs space-y-3.5">
+            <!-- Supplier Dual-Stream Audience Switcher -->
+            <template x-if="isSupplierAccount">
+                <div class="pb-3 border-b border-stone-200 dark:border-stone-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Stream</span>
+                    <div role="tablist" aria-label="Email notification stream filter" class="inline-flex flex-wrap items-center gap-1.5">
+                        <template x-for="tab in audienceTabs" :key="tab.id">
+                            <button
+                                type="button"
+                                role="tab"
+                                :aria-selected="audienceFilter === tab.id ? 'true' : 'false'"
+                                :data-email-audience-tab="tab.id"
+                                @click="selectAudience(tab.id)"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer"
+                                :class="audienceTabButtonClass(tab.id)"
+                            >
+                                <span x-text="tab.label"></span>
+                                <span
+                                    class="inline-flex items-center justify-center min-w-[1.35rem] px-1.5 py-0.2 rounded-full text-[11px]"
+                                    :class="audienceFilter === tab.id
+                                        ? 'bg-white/20 text-current'
+                                        : 'bg-stone-200/80 dark:bg-stone-800 text-stone-700 dark:text-stone-300'"
+                                    x-text="audienceCount(tab.id)"
+                                ></span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+            </template>
+
             <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
                 <!-- Status Breadcrumb / Pill Bar -->
                 <div role="tablist" aria-label="Email delivery status filter" class="inline-flex flex-wrap items-center gap-1.5">
@@ -103,7 +138,7 @@ $syncUrlFlag = ($emailReportsSyncUrl ?? false) ? 'true' : 'false';
                     <input
                         type="text"
                         x-model="searchQuery"
-                        placeholder="Search subject, order #, or type..."
+                        :placeholder="isSupplierAccount ? 'Search subject, order #, buyer, or email...' : 'Search subject, order #, or type...'"
                         aria-label="Search email reports"
                         class="w-full sm:w-64 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-950 px-3 py-1.5 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
                     >
@@ -172,10 +207,8 @@ $syncUrlFlag = ($emailReportsSyncUrl ?? false) ? 'true' : 'false';
             <!-- Empty State -->
             <template x-if="!reportsLoading && notifications.length === 0">
                 <div class="px-5 py-10 text-center space-y-1">
-                    <p class="text-sm font-medium text-stone-700 dark:text-stone-300" x-text="statusFilter === 'all' && searchQuery.trim() === '' ? 'No email notifications recorded yet.' : 'No ' + activeStatusLabel().toLowerCase() + ' email reports matched your current filters.'"></p>
-                    <p class="text-xs text-stone-500 dark:text-stone-400">
-                        Order confirmations, status updates, and security alerts sent to your account appear in this read-only archive.
-                    </p>
+                    <p class="text-sm font-medium text-stone-700 dark:text-stone-300" x-text="statusFilter === 'all' && searchQuery.trim() === '' && (!isSupplierAccount || audienceFilter === 'all') ? 'No email notifications recorded yet.' : 'No ' + activeStatusLabel().toLowerCase() + ' email reports matched your current filters.'"></p>
+                    <p class="text-xs text-stone-500 dark:text-stone-400" x-text="isSupplierAccount ? 'Incoming order alerts, buyer cancellations, outbound customer order notifications, and security alerts appear in this archive.' : 'Order confirmations, status updates, and security alerts sent to your account appear in this read-only archive.'"></p>
                 </div>
             </template>
 
@@ -186,28 +219,56 @@ $syncUrlFlag = ($emailReportsSyncUrl ?? false) ? 'true' : 'false';
                         <tr>
                             <th class="px-4 py-3 whitespace-nowrap">Date &amp; Time</th>
                             <th class="px-4 py-3 whitespace-nowrap">Type</th>
-                            <th class="px-4 py-3">Subject</th>
+                            <th x-show="isSupplierAccount" class="px-4 py-3 whitespace-nowrap">Recipient / Buyer</th>
+                            <th class="px-4 py-3">Subject &amp; Document</th>
                             <th class="px-4 py-3 whitespace-nowrap text-right">Status</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-stone-100 dark:divide-stone-800/80">
                         <template x-for="item in notifications" :key="item.id">
                             <tr class="hover:bg-stone-50/70 dark:hover:bg-stone-800/40 transition-colors">
-                                <td class="px-4 py-3 text-xs text-stone-600 dark:text-stone-400 whitespace-nowrap font-mono" x-text="formatSentAt(item.sent_at)"></td>
-                                <td class="px-4 py-3 whitespace-nowrap">
-                                    <span
-                                        class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border"
-                                        :class="emailTypeBadgeClass(item.email_type)"
-                                        x-text="formatEmailType(item.email_type)"
-                                    ></span>
-                                </td>
-                                <td class="px-4 py-3 text-stone-900 dark:text-stone-100">
-                                    <div class="font-medium break-words" x-text="item.subject"></div>
-                                    <div x-show="item.order_number" class="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
-                                        Order: <span class="font-mono font-semibold text-stone-700 dark:text-stone-300" x-text="item.order_number"></span>
+                                <td class="px-4 py-3 text-xs text-stone-600 dark:text-stone-400 whitespace-nowrap font-mono align-top" x-text="formatSentAt(item.sent_at)"></td>
+                                <td class="px-4 py-3 whitespace-nowrap align-top">
+                                    <div class="flex flex-col items-start gap-1">
+                                        <span
+                                            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border"
+                                            :class="emailTypeBadgeClass(item.email_type)"
+                                            x-text="formatEmailType(item.email_type)"
+                                        ></span>
+                                        <span
+                                            x-show="isSupplierAccount && item.audience"
+                                            class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border"
+                                            :class="audienceBadgeClass(item)"
+                                            x-text="formatAudienceLabel(item)"
+                                        ></span>
                                     </div>
                                 </td>
-                                <td class="px-4 py-3 whitespace-nowrap text-right">
+                                <td x-show="isSupplierAccount" class="px-4 py-3 text-xs align-top max-w-[220px]">
+                                    <div class="font-medium text-stone-800 dark:text-stone-200 truncate" x-text="item.recipient_email" :title="item.recipient_email"></div>
+                                    <div x-show="item.buyer_name" class="mt-0.5 text-stone-500 dark:text-stone-400 truncate" x-text="'Buyer: ' + item.buyer_name" :title="item.buyer_name"></div>
+                                </td>
+                                <td class="px-4 py-3 text-stone-900 dark:text-stone-100 align-top">
+                                    <div class="font-medium break-words" x-text="item.subject"></div>
+                                    <div x-show="item.order_id && item.order_number" class="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                                        <a
+                                            href="<?= htmlspecialchars($defaultDocumentHref, ENT_QUOTES, 'UTF-8') ?>"
+                                            :href="getDocumentUrl(item) || '#'"
+                                            @click="openNotificationDocument(item, $event)"
+                                            data-email-order-link="true"
+                                            class="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 px-2 py-0.5 font-mono font-semibold text-emerald-800 dark:text-emerald-300 transition-colors"
+                                        >
+                                            <span x-text="item.order_number"></span>
+                                            <span class="font-sans font-semibold" x-text="getDocumentLabel(item) + ' →'"></span>
+                                        </a>
+                                    </div>
+                                    <div
+                                        x-show="item.status === 'failed' && item.error_message"
+                                        data-email-error-message="true"
+                                        class="mt-1.5 rounded-md border border-red-200/80 dark:border-red-900/70 bg-red-50/80 dark:bg-red-950/40 px-2.5 py-1.5 text-xs text-red-700 dark:text-red-300 break-words"
+                                        x-text="item.error_message"
+                                    ></div>
+                                </td>
+                                <td class="px-4 py-3 whitespace-nowrap text-right align-top">
                                     <span
                                         class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide border"
                                         :class="notificationStatusClass(item.status)"
@@ -223,13 +284,21 @@ $syncUrlFlag = ($emailReportsSyncUrl ?? false) ? 'true' : 'false';
             <!-- Mobile Cards -->
             <div x-show="!reportsLoading && notifications.length > 0" class="md:hidden divide-y divide-stone-200 dark:divide-stone-800">
                 <template x-for="item in notifications" :key="item.id">
-                    <div class="p-4 space-y-2">
+                    <div class="p-4 space-y-2.5">
                         <div class="flex items-start justify-between gap-2">
-                            <span
-                                class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border"
-                                :class="emailTypeBadgeClass(item.email_type)"
-                                x-text="formatEmailType(item.email_type)"
-                            ></span>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span
+                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+                                    :class="emailTypeBadgeClass(item.email_type)"
+                                    x-text="formatEmailType(item.email_type)"
+                                ></span>
+                                <span
+                                    x-show="isSupplierAccount && item.audience"
+                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border"
+                                    :class="audienceBadgeClass(item)"
+                                    x-text="formatAudienceLabel(item)"
+                                ></span>
+                            </div>
                             <span
                                 class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wide border shrink-0"
                                 :class="notificationStatusClass(item.status)"
@@ -237,9 +306,29 @@ $syncUrlFlag = ($emailReportsSyncUrl ?? false) ? 'true' : 'false';
                             ></span>
                         </div>
                         <p class="text-sm font-medium text-stone-900 dark:text-stone-100 break-words" x-text="item.subject"></p>
-                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 dark:text-stone-400">
+                        <div x-show="isSupplierAccount" class="text-xs text-stone-600 dark:text-stone-400 space-y-0.5">
+                            <div class="truncate" x-text="'To: ' + item.recipient_email"></div>
+                            <div x-show="item.buyer_name" class="truncate" x-text="'Buyer: ' + item.buyer_name"></div>
+                        </div>
+                        <div
+                            x-show="item.status === 'failed' && item.error_message"
+                            data-email-error-message="true"
+                            class="rounded-md border border-red-200/80 dark:border-red-900/70 bg-red-50/80 dark:bg-red-950/40 px-2.5 py-1.5 text-xs text-red-700 dark:text-red-300 break-words"
+                            x-text="item.error_message"
+                        ></div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 dark:text-stone-400 pt-0.5">
                             <span class="font-mono" x-text="formatSentAt(item.sent_at)"></span>
-                            <span x-show="item.order_number" class="font-mono font-semibold text-stone-700 dark:text-stone-300" x-text="'Order ' + item.order_number"></span>
+                            <a
+                                x-show="item.order_id && item.order_number"
+                                href="<?= htmlspecialchars($defaultDocumentHref, ENT_QUOTES, 'UTF-8') ?>"
+                                :href="getDocumentUrl(item) || '#'"
+                                @click="openNotificationDocument(item, $event)"
+                                data-email-order-link="true"
+                                class="inline-flex items-center gap-1 rounded-md border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50/70 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 px-2 py-1 font-mono font-semibold text-emerald-800 dark:text-emerald-300 transition-colors"
+                            >
+                                <span x-text="item.order_number"></span>
+                                <span class="font-sans" x-text="getDocumentLabel(item) + ' →'"></span>
+                            </a>
                         </div>
                     </div>
                 </template>

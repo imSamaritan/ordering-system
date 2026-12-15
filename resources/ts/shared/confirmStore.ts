@@ -1,3 +1,7 @@
+import { popModalHistory, pushModalHistory } from './modalHistory.js';
+
+const CONFIRM_MODAL_HISTORY_ID = 'global:confirm-dialog';
+
 export type ConfirmVariant = 'primary' | 'warning' | 'danger';
 
 export interface ConfirmOptions {
@@ -50,6 +54,10 @@ export function createConfirmStore(): ConfirmStore {
       this.cancelLabel = options.cancelLabel ?? 'Cancel';
       this.variant = options.variant ?? 'primary';
       this.open = true;
+      pushModalHistory(CONFIRM_MODAL_HISTORY_ID, () => {
+        this.open = false;
+        resolvePending(false);
+      });
 
       return new Promise<boolean>((resolve) => {
         pendingResolve = resolve;
@@ -58,11 +66,13 @@ export function createConfirmStore(): ConfirmStore {
 
     accept(): void {
       this.open = false;
+      popModalHistory(CONFIRM_MODAL_HISTORY_ID);
       resolvePending(true);
     },
 
     cancel(): void {
       this.open = false;
+      popModalHistory(CONFIRM_MODAL_HISTORY_ID);
       resolvePending(false);
     },
   };

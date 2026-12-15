@@ -75,6 +75,8 @@ const EMAIL_TYPE_LABELS: Record<string, string> = {
   order_confirmation: 'Order Confirmation',
   supplier_order_alert: 'New Order Alert',
   order_status_update: 'Order Status Update',
+  order_cancelled: 'Order Cancelled',
+  supplier_order_cancelled: 'Buyer Cancellation',
   order_cancelled_customer: 'Order Cancelled',
   order_cancelled_supplier: 'Buyer Cancellation',
   email_verification: 'Email Verification',
@@ -101,7 +103,12 @@ export function getEmailTypeBadgeClass(emailType: string): string {
   if (normalized === 'password_changed' || normalized === 'password_reset') {
     return 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/80';
   }
-  if (normalized === 'order_cancelled_customer' || normalized === 'order_cancelled_supplier') {
+  if (
+    normalized === 'order_cancelled' ||
+    normalized === 'supplier_order_cancelled' ||
+    normalized === 'order_cancelled_customer' ||
+    normalized === 'order_cancelled_supplier'
+  ) {
     return 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800/80';
   }
   if (normalized === 'order_confirmation' || normalized === 'supplier_order_alert') {

@@ -1,6 +1,8 @@
 import type { CartItem, Product } from '../types/index.js';
+import { popModalHistory, pushModalHistory } from './modalHistory.js';
 
 const STORAGE_KEY = 'ordering_system_cart_v1';
+const CART_MODAL_HISTORY_ID = 'global:cart-drawer';
 
 export interface CartOrderItemPayload {
   product_id: number;
@@ -64,15 +66,29 @@ export function createCartStore(): CartStore {
     },
 
     open(): void {
+      if (this.isOpen) {
+        return;
+      }
       this.isOpen = true;
+      pushModalHistory(CART_MODAL_HISTORY_ID, () => {
+        this.isOpen = false;
+      });
     },
 
     close(): void {
+      if (!this.isOpen) {
+        return;
+      }
       this.isOpen = false;
+      popModalHistory(CART_MODAL_HISTORY_ID);
     },
 
     toggle(): void {
-      this.isOpen = !this.isOpen;
+      if (this.isOpen) {
+        this.close();
+      } else {
+        this.open();
+      }
     },
 
     increment(product: Product): boolean {

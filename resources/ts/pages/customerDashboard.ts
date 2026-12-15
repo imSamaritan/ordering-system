@@ -18,6 +18,7 @@ import {
   type DatePresetOption,
 } from '../shared/datePresets.js';
 import { buildOrderProgress, getLocalTodayDateString } from '../shared/orderProgress.js';
+import { popModalHistory, pushModalHistory } from '../shared/modalHistory.js';
 import {
   buildPaginationItems,
   CUSTOMER_PER_PAGE_OPTIONS,
@@ -438,6 +439,14 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       window.addEventListener('template:saved', () => {
         void this.loadTemplates();
       });
+      window.addEventListener('customer-dashboard:open-order', (event: Event) => {
+        const custom = event as CustomEvent<{ orderId?: number }>;
+        const targetOrderId = Number(custom.detail?.orderId ?? 0);
+        if (Number.isInteger(targetOrderId) && targetOrderId > 0) {
+          this.setTab('orders');
+          void this.openOrderDetail(targetOrderId);
+        }
+      });
 
       if (this.activeTab !== 'orders') {
         syncUrlQueryParam('status', '', '');
@@ -462,6 +471,16 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         initialLoads.push(this.loadAnalytics());
       }
       await Promise.all(initialLoads);
+
+      const deepLinkOrderRaw = new URLSearchParams(window.location.search).get('order');
+      const deepLinkOrderId = deepLinkOrderRaw !== null ? Number(deepLinkOrderRaw) : 0;
+      if (Number.isInteger(deepLinkOrderId) && deepLinkOrderId > 0) {
+        syncUrlQueryParam('order', '', '');
+        if (this.activeTab !== 'orders') {
+          this.setTab('orders');
+        }
+        void this.openOrderDetail(deepLinkOrderId);
+      }
 
       const highlightOrder = (orderId: number): void => {
         if (!this.highlightedOrderIds.includes(orderId)) {
@@ -1175,6 +1194,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
 
     async openOrderDetail(orderId: number): Promise<void> {
       this.detailModalOpen = true;
+      pushModalHistory('customer:order-detail', () => {
+        this.closeOrderDetail();
+      });
       this.detailLoading = true;
       this.detailError = '';
       this.detailModalStale = false;
@@ -1201,6 +1223,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     },
 
     closeOrderDetail(): void {
+      popModalHistory('customer:save-order-template');
+      popModalHistory('customer:cancel-order');
+      popModalHistory('customer:order-detail');
       this.detailModalOpen = false;
       this.detailModalStale = false;
       this.activeOrder = null;
@@ -1225,6 +1250,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.saveOrderTemplateNotes = this.activeOrder.notes ?? '';
       this.saveOrderTemplateError = '';
       this.saveOrderTemplateModalOpen = true;
+      pushModalHistory('customer:save-order-template', () => {
+        this.closeSaveOrderTemplateModal();
+      });
     },
 
     closeSaveOrderTemplateModal(): void {
@@ -1232,6 +1260,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
       this.saveOrderTemplateModalOpen = false;
+      popModalHistory('customer:save-order-template');
       this.saveOrderTemplateName = '';
       this.saveOrderTemplateNotes = '';
       this.saveOrderTemplateError = '';
@@ -1269,6 +1298,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
 
         const saved = res.data.template;
         this.saveOrderTemplateModalOpen = false;
+        popModalHistory('customer:save-order-template');
         this.saveOrderTemplateName = '';
         this.saveOrderTemplateNotes = '';
         toast.push(`Saved list "${saved.name}" created!`, 'success');
@@ -1352,6 +1382,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.pickerCategory = '';
       this.pickerOpen = true;
       this.editTemplateModalOpen = true;
+      pushModalHistory('customer:edit-template', () => {
+        this.closeEditTemplateModal();
+      });
       void this.loadPickerCatalog();
     },
 
@@ -1375,6 +1408,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       this.pickerCategory = '';
       this.pickerOpen = false;
       this.editTemplateModalOpen = true;
+      pushModalHistory('customer:edit-template', () => {
+        this.closeEditTemplateModal();
+      });
       void this.loadPickerCatalog();
     },
 
@@ -1383,6 +1419,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
       this.editTemplateModalOpen = false;
+      popModalHistory('customer:edit-template');
       this.templateModalMode = 'edit';
       this.editingTemplateId = null;
       this.editTemplateName = '';
@@ -1467,6 +1504,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         }
 
         this.editTemplateModalOpen = false;
+        popModalHistory('customer:edit-template');
         this.templateModalMode = 'edit';
         this.editingTemplateId = null;
         this.editTemplateItems = [];
@@ -1490,6 +1528,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     openDeleteTemplateModal(template: OrderTemplate): void {
       this.deletingTemplate = template;
       this.deleteTemplateModalOpen = true;
+      pushModalHistory('customer:delete-template', () => {
+        this.closeDeleteTemplateModal();
+      });
     },
 
     closeDeleteTemplateModal(): void {
@@ -1497,6 +1538,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
       this.deleteTemplateModalOpen = false;
+      popModalHistory('customer:delete-template');
       this.deletingTemplate = null;
     },
 
@@ -1521,6 +1563,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
 
         const deletedName = this.deletingTemplate.name;
         this.deleteTemplateModalOpen = false;
+        popModalHistory('customer:delete-template');
         this.deletingTemplate = null;
         toast.push(`Deleted saved list "${deletedName}".`, 'success');
         await this.loadTemplates();
@@ -1709,6 +1752,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       }
       this.cancelReason = '';
       this.cancelModalOpen = true;
+      pushModalHistory('customer:cancel-order', () => {
+        this.closeCancelModal();
+      });
     },
 
     closeCancelModal(): void {
@@ -1716,6 +1762,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return;
       }
       this.cancelModalOpen = false;
+      popModalHistory('customer:cancel-order');
       this.cancelReason = '';
     },
 
@@ -1746,6 +1793,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         this.activeOrder = res.data.order;
         this.detailModalStale = false;
         this.cancelModalOpen = false;
+        popModalHistory('customer:cancel-order');
         this.cancelReason = '';
         this.editingNotes = false;
         this.notesDraft = '';
@@ -1789,6 +1837,9 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         if (cart.totalItems > 0) {
           this.pendingReorderPreview = preview;
           this.reorderChoiceModalOpen = true;
+          pushModalHistory('customer:reorder-choice', () => {
+            this.cancelReorderChoice();
+          });
           return;
         }
 
@@ -1807,12 +1858,14 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       }
       const preview = this.pendingReorderPreview;
       this.reorderChoiceModalOpen = false;
+      popModalHistory('customer:reorder-choice');
       this.pendingReorderPreview = null;
       this.applyReorder(preview, mode);
     },
 
     cancelReorderChoice(): void {
       this.reorderChoiceModalOpen = false;
+      popModalHistory('customer:reorder-choice');
       this.pendingReorderPreview = null;
     },
 
