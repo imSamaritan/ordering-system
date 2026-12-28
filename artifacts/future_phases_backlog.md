@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Customer Dashboard — Add Products Directly in Saved List Edit Mode
+## 1. Customer Dashboard — Add Products Directly in Saved List Edit Mode *(Completed in Phase 21)*
 - **Area:** Customer & Company Dashboard (`/dashboard` → Saved Lists)
 - **Goal:** Allow customers to search and add new catalog products directly while editing an existing Saved Order Template (standing list), without leaving the edit modal or rebuilding the list via the storefront/cart.
 - **Design Notes:**
