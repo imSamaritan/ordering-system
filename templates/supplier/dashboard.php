@@ -214,7 +214,7 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
 
         <!-- Bulk Fulfillment Action Bar (visible when orders are selected) -->
         <template x-if="selectedQueueOrderIds.length > 0">
-            <div class="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/90 dark:bg-emerald-950/50 p-3.5 sm:p-4 shadow-xs flex flex-col lg:flex-row lg:items-center gap-3">
+            <div data-bulk-action-bar class="rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/90 dark:bg-emerald-950/50 p-3.5 sm:p-4 shadow-xs flex flex-col lg:flex-row lg:items-center gap-3">
                 <div class="flex items-center justify-between lg:justify-start gap-3 shrink-0">
                     <div class="text-xs sm:text-sm font-bold text-emerald-950 dark:text-emerald-100">
                         <span x-text="selectedQueueOrderIds.length"></span>
@@ -229,39 +229,33 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                     </button>
                 </div>
 
-                <input
-                    type="text"
-                    x-model="bulkNote"
-                    placeholder="Optional shared note for buyers (e.g. Dispatched on morning route)..."
-                    class="flex-1 min-w-0 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-stone-900 px-3 py-2 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
-                >
+                <template x-if="bulkStatusContext().actions.length > 0">
+                    <input
+                        type="text"
+                        x-model="bulkNote"
+                        placeholder="Optional shared note for buyers (e.g. Dispatched on morning route)..."
+                        class="flex-1 min-w-0 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-stone-900 px-3 py-2 text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none focus:border-emerald-500"
+                    >
+                </template>
 
-                <div class="grid grid-cols-3 sm:flex sm:flex-wrap gap-2 shrink-0">
-                    <button
-                        type="button"
-                        :disabled="bulkUpdating"
-                        @click="applyBulkStatus('received')"
-                        class="rounded-lg bg-amber-600 hover:bg-amber-500 text-white px-3 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                        Mark Received
-                    </button>
-                    <button
-                        type="button"
-                        :disabled="bulkUpdating"
-                        @click="applyBulkStatus('in_progress')"
-                        class="rounded-lg bg-blue-700 hover:bg-blue-600 text-white px-3 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                        Mark In Progress
-                    </button>
-                    <button
-                        type="button"
-                        :disabled="bulkUpdating"
-                        @click="applyBulkStatus('delivered')"
-                        class="rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white px-3 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                        Mark Delivered
-                    </button>
-                </div>
+                <template x-if="bulkStatusContext().allTerminal">
+                    <div data-bulk-status-hint class="flex-1 text-xs font-medium text-stone-600 dark:text-stone-300" x-text="bulkStatusContext().hint"></div>
+                </template>
+
+                <template x-if="bulkStatusContext().actions.length > 0">
+                    <div class="flex flex-wrap gap-2 shrink-0">
+                        <template x-for="action in bulkStatusContext().actions" :key="action.status">
+                            <button
+                                type="button"
+                                :data-bulk-status="action.status"
+                                :disabled="bulkUpdating"
+                                @click="applyBulkStatus(action.status)"
+                                :class="action.buttonClass"
+                                x-text="action.label"
+                            ></button>
+                        </template>
+                    </div>
+                </template>
             </div>
         </template>
 

@@ -14,7 +14,7 @@
 
 ---
 
-## 2. Supplier Portal — Smart Context-Aware Bulk Status Controls
+## 2. Supplier Portal — Smart Context-Aware Bulk Status Controls *(Completed in Phase 40)*
 - **Area:** Supplier Operations Portal (`/supplier` → Orders Queue bulk action bar)
 - **Goal:** Dynamically render only the valid next-status bulk buttons based on the statuses of the currently checked/selected orders:
   - If all selected orders are **`received`** (one or multiple), render only **`In Progress`** and **`Delivered`**.
