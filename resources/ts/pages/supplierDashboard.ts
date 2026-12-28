@@ -1,5 +1,10 @@
 import { apiRequest, formatCurrency, getBasePath } from '../shared/api.js';
 import {
+  computeBulkStatusContext,
+  type BulkStatusContext,
+  type BulkTargetStatus,
+} from '../shared/bulkStatusControls.js';
+import {
   broadcastSyncSignal,
   createLiveSyncController,
   DEFAULT_POLL_INTERVAL_MS,
@@ -394,7 +399,8 @@ export interface SupplierDashboardComponent {
   toggleSelectAllQueuePage(): void;
   clearQueueSelection(): void;
   selectedQueueActiveRevenue(): number;
-  applyBulkStatus(targetStatus: 'received' | 'in_progress' | 'delivered'): Promise<void>;
+  bulkStatusContext(): BulkStatusContext;
+  applyBulkStatus(targetStatus: BulkTargetStatus): Promise<void>;
 
   // Companies methods
   loadCompanies(silent?: boolean): Promise<void>;
@@ -1035,13 +1041,29 @@ export function supplierDashboardPage(
       return Math.round(cents) / 100;
     },
 
-    async applyBulkStatus(targetStatus: 'received' | 'in_progress' | 'delivered'): Promise<void> {
+    bulkStatusContext(): BulkStatusContext {
+      if (this.selectedQueueOrderIds.length === 0) {
+        return computeBulkStatusContext([]);
+      }
+      const selectedSet = new Set(this.selectedQueueOrderIds);
+      const selectedOrders = this.queueOrders.filter((order) => selectedSet.has(order.id));
+      return computeBulkStatusContext(selectedOrders);
+    },
+
+    async applyBulkStatus(targetStatus: BulkTargetStatus): Promise<void> {
       if (this.bulkUpdating || this.selectedQueueOrderIds.length === 0) {
         return;
       }
 
       const toast = window.Alpine.store('toast');
-      const count = this.selectedQueueOrderIds.length;
+      const ctx = this.bulkStatusContext();
+      const action = ctx.actions.find((item) => item.status === targetStatus);
+      if (!action || action.eligibleCount === 0) {
+        toast.push('None of the selected orders are eligible for that status change.', 'info');
+        return;
+      }
+
+      const count = action.eligibleCount;
       if (count > 15) {
         toast.push(
           'You can update at most 15 orders in a single bulk action. Please process in smaller batches.',
@@ -1050,10 +1072,19 @@ export function supplierDashboardPage(
         return;
       }
 
-      const label = this.statusLabel(targetStatus);
+      const label = action.statusLabel;
+      const title =
+        action.skippedCount > 0
+          ? `Mark ${count} of ${ctx.selectedCount} Selected Orders as ${label}?`
+          : `Mark ${count} ${count === 1 ? 'Order' : 'Orders'} as ${label}?`;
+      const message =
+        action.skippedCount > 0
+          ? `This will update ${count} eligible ${count === 1 ? 'order' : 'orders'} to "${label}" and notify each buyer by email. ${action.skippedCount} ineligible ${action.skippedCount === 1 ? 'order' : 'orders'} will remain unchanged.`
+          : `This will update ${count} selected ${count === 1 ? 'order' : 'orders'} to "${label}" and notify each buyer by email.`;
+
       const confirmed = await window.Alpine.store('confirm').ask({
-        title: `Mark ${count} ${count === 1 ? 'Order' : 'Orders'} as ${label}?`,
-        message: `This will update ${count} selected ${count === 1 ? 'order' : 'orders'} to "${label}" and notify each buyer by email.`,
+        title,
+        message,
         confirmLabel: `Mark ${label}`,
         variant: 'primary',
       });
@@ -1067,7 +1098,7 @@ export function supplierDashboardPage(
         const res = await apiRequest<SupplierBulkStatusPayload>('/supplier/orders/bulk-status', {
           method: 'POST',
           body: JSON.stringify({
-            order_ids: this.selectedQueueOrderIds,
+            order_ids: action.eligibleOrderIds,
             status: targetStatus,
             note: this.bulkNote.trim(),
           }),
