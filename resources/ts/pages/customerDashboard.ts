@@ -123,6 +123,7 @@ const EMPTY_SUMMARY: CustomerOrdersSummary = {
   pending_count: 0,
   received_count: 0,
   in_progress_count: 0,
+  shipping_count: 0,
 };
 
 const EMPTY_PAGINATION: OrdersPagination = {
@@ -139,6 +140,7 @@ const EMPTY_STATUS_COUNTS: CustomerOrderStatusCounts = {
   pending: 0,
   received: 0,
   in_progress: 0,
+  shipping: 0,
   delivered: 0,
   declined: 0,
   cancelled: 0,
@@ -743,10 +745,12 @@ export function customerDashboardPage(): CustomerDashboardComponent {
           open:
             res.data.summary.pending_count +
             res.data.summary.received_count +
-            res.data.summary.in_progress_count,
+            res.data.summary.in_progress_count +
+            res.data.summary.shipping_count,
           pending: res.data.summary.pending_count,
           received: res.data.summary.received_count,
           in_progress: res.data.summary.in_progress_count,
+          shipping: res.data.summary.shipping_count,
           delivered: res.data.summary.delivered_count,
           declined: res.data.summary.declined_count,
           cancelled: res.data.summary.cancelled_count,
@@ -906,7 +910,8 @@ export function customerDashboardPage(): CustomerDashboardComponent {
           complete_and_declined: 'Delivered & Declined',
           pending: 'Pending',
           received: 'Received',
-          in_progress: 'In Progress',
+          in_progress: 'Picking',
+          shipping: 'Shipping',
           delivered: 'Delivered',
           declined: 'Declined',
           cancelled: 'Cancelled',
@@ -1169,7 +1174,10 @@ export function customerDashboardPage(): CustomerDashboardComponent {
 
     get activePipelineCount(): number {
       return (
-        this.summary.pending_count + this.summary.received_count + this.summary.in_progress_count
+        this.summary.pending_count +
+        this.summary.received_count +
+        this.summary.in_progress_count +
+        this.summary.shipping_count
       );
     },
 
@@ -2015,8 +2023,10 @@ export function customerDashboardPage(): CustomerDashboardComponent {
           return 'Declined';
         case 'cancelled':
           return 'Cancelled';
+        case 'shipping':
+          return 'Shipping';
         case 'in_progress':
-          return 'In Progress';
+          return 'Picking';
         case 'received':
           return 'Received';
         default:
@@ -2032,6 +2042,8 @@ export function customerDashboardPage(): CustomerDashboardComponent {
           return 'bg-red-100 text-red-800 border-red-200 dark:bg-red-950/70 dark:text-red-300 dark:border-red-800/80';
         case 'cancelled':
           return 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700';
+        case 'shipping':
+          return 'bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800/80';
         case 'in_progress':
           return 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/70 dark:text-blue-300 dark:border-blue-800/80';
         case 'received':

@@ -1,6 +1,6 @@
 import type { OrderStatus } from '../types/index.js';
 
-export type BulkTargetStatus = 'received' | 'in_progress' | 'delivered';
+export type BulkTargetStatus = 'received' | 'in_progress' | 'shipping' | 'delivered';
 
 export interface BulkOrderSummary {
   id: number;
@@ -28,9 +28,10 @@ export interface BulkStatusContext {
 }
 
 const BULK_ALLOWED_TRANSITIONS: Record<OrderStatus, readonly BulkTargetStatus[]> = {
-  pending: ['received', 'in_progress', 'delivered'],
-  received: ['in_progress', 'delivered'],
-  in_progress: ['delivered'],
+  pending: ['received'],
+  received: ['in_progress'],
+  in_progress: ['shipping'],
+  shipping: ['delivered'],
   delivered: [],
   declined: [],
   cancelled: [],
@@ -51,10 +52,17 @@ const BULK_ACTION_DEFINITIONS: ReadonlyArray<{
   },
   {
     status: 'in_progress',
-    baseLabel: 'Mark In Progress',
-    statusLabel: 'In Progress',
+    baseLabel: 'Mark Picking',
+    statusLabel: 'Picking',
     buttonClass:
       'rounded-lg bg-blue-700 hover:bg-blue-600 text-white px-3 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50',
+  },
+  {
+    status: 'shipping',
+    baseLabel: 'Mark Shipping',
+    statusLabel: 'Shipping',
+    buttonClass:
+      'rounded-lg bg-indigo-700 hover:bg-indigo-600 text-white px-3 py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50',
   },
   {
     status: 'delivered',
@@ -74,11 +82,13 @@ export function canBulkTransitionOrder(
 }
 
 /**
- * Computes the context-aware bulk status actions for the supplier Orders Queue.
+ * Computes the context-aware bulk status actions for the supplier Orders Queue
+ * under strict single-step linear progression (`pending` -> `received` -> `in_progress` [Picking] -> `shipping` -> `delivered`).
  *
- * - Homogeneous `pending` -> Received, In Progress, Delivered
- * - Homogeneous `received` -> In Progress, Delivered
- * - Homogeneous `in_progress` -> Delivered
+ * - Homogeneous `pending` -> Received
+ * - Homogeneous `received` -> Picking
+ * - Homogeneous `in_progress` -> Shipping
+ * - Homogeneous `shipping` -> Delivered
  * - Mixed statuses -> only targets with >= 1 eligible order, annotated with exact eligible counts
  * - Defensive fallback: if only terminal rows are passed, returns no forward actions + a clear hint
  */

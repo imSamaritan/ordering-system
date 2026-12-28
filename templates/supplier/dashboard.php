@@ -19,7 +19,7 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                 <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">Pending Review</div>
                 <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-amber-950 dark:text-amber-100" x-text="queueSummary.pending_count"></div>
                 <div class="mt-1 text-[11px] sm:text-xs text-amber-800 dark:text-amber-300">
-                    In pipeline: <span x-text="queueSummary.received_count + queueSummary.in_progress_count"></span>
+                    In pipeline: <span x-text="queueSummary.received_count + queueSummary.in_progress_count + queueSummary.shipping_count"></span>
                 </div>
             </div>
 
@@ -35,7 +35,7 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                 <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Open Queue Orders</div>
                 <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100" x-text="queueSummary.count"></div>
                 <div class="mt-1 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400">
-                    <span x-text="queueSummary.received_count"></span> received &middot; <span x-text="queueSummary.in_progress_count"></span> in progress
+                    <span x-text="queueSummary.received_count"></span> received &middot; <span x-text="queueSummary.in_progress_count"></span> picking &middot; <span x-text="queueSummary.shipping_count"></span> shipping
                 </div>
             </div>
 
@@ -767,7 +767,8 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                         <option value="all">All Statuses</option>
                         <option value="pending">Pending</option>
                         <option value="received">Received</option>
-                        <option value="in_progress">In Progress</option>
+                        <option value="in_progress">Picking</option>
+                        <option value="shipping">Shipping</option>
                         <option value="delivered">Delivered</option>
                         <option value="declined">Declined</option>
                         <option value="cancelled">Cancelled</option>
@@ -1847,7 +1848,7 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                                     ></span>
                                 </div>
 
-                                <ol class="grid grid-cols-2 sm:grid-cols-4 gap-3 relative" aria-label="Order fulfillment progress">
+                                <ol class="grid grid-cols-2 sm:grid-cols-5 gap-3 relative" aria-label="Order fulfillment progress">
                                     <template x-for="(step, idx) in activeOrderProgress.steps" :key="step.key">
                                         <li class="relative flex flex-col items-start sm:items-center sm:text-center gap-1.5">
                                             <div
@@ -1979,9 +1980,12 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                         </div>
 
                         <!-- Supplier Status Transition Controls -->
-                        <template x-if="allowedNextStatuses(activeOrder.status).length > 0">
-                            <div class="rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/70 p-3.5 sm:p-4 space-y-3">
-                                <h4 class="text-xs font-semibold uppercase tracking-wider text-stone-700 dark:text-stone-300">Update Order Status (Notifies Customer via Email)</h4>
+                        <template x-if="modalStatusActions(activeOrder.status).length > 0">
+                            <div data-order-status-controls="true" class="rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/70 p-3.5 sm:p-4 space-y-3">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h4 class="text-xs font-semibold uppercase tracking-wider text-stone-700 dark:text-stone-300">Update Order Status (Notifies Customer via Email)</h4>
+                                    <span class="text-[11px] text-stone-500 dark:text-stone-400">Progresses in order: Received &rarr; Picking &rarr; Shipping &rarr; Delivered</span>
+                                </div>
                                 <div>
                                     <label for="supplier-status-note" class="block text-xs text-stone-600 dark:text-stone-400 mb-1">Optional Supplier Note</label>
                                     <textarea
@@ -1993,14 +1997,17 @@ $supplierSubtitle = 'Fulfill active incoming orders, track scheduled deliveries,
                                     ></textarea>
                                 </div>
                                 <div class="grid grid-cols-1 sm:flex sm:flex-wrap gap-2">
-                                    <template x-for="nextStatus in allowedNextStatuses(activeOrder.status)" :key="nextStatus">
+                                    <template x-for="actionStatus in modalStatusActions(activeOrder.status)" :key="actionStatus">
                                         <button
                                             type="button"
-                                            :disabled="updatingStatus"
-                                            @click="transitionOrder(nextStatus)"
-                                            class="rounded-lg px-3.5 py-2.5 sm:py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                                            :class="transitionButtonClass(nextStatus)"
-                                            x-text="'Mark ' + statusLabel(nextStatus)"
+                                            :data-status-action="actionStatus"
+                                            :disabled="updatingStatus || !canTransitionOrderTo(activeOrder.status, actionStatus)"
+                                            :aria-disabled="updatingStatus || !canTransitionOrderTo(activeOrder.status, actionStatus)"
+                                            :title="statusActionTooltip(activeOrder.status, actionStatus)"
+                                            @click="transitionOrder(actionStatus)"
+                                            class="rounded-lg px-3.5 py-2.5 sm:py-2 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                            :class="transitionButtonClass(actionStatus)"
+                                            x-text="actionStatus === 'declined' ? 'Decline' : ('Mark ' + statusLabel(actionStatus))"
                                         ></button>
                                     </template>
                                 </div>

@@ -360,7 +360,7 @@ final class OrderRepository
             if ($schedule === 'overdue') {
                 $conditions[] = 'o.requested_delivery_date IS NOT NULL AND o.requested_delivery_date < %s AND o.status IN %in';
                 $args[] = $todayStr;
-                $args[] = ['pending', 'received', 'in_progress'];
+                $args[] = ['pending', 'received', 'in_progress', 'shipping'];
             } elseif ($schedule === 'due_today') {
                 $conditions[] = 'o.requested_delivery_date = %s';
                 $args[] = $todayStr;
@@ -796,7 +796,7 @@ final class OrderRepository
         $monthlySql = "SELECT
                 DATE_FORMAT(o.ordered_at, '%Y-%m') AS month_key,
                 COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN o.total_amount ELSE 0 END), 0) AS delivered_spend,
-                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress') THEN o.total_amount ELSE 0 END), 0) AS open_spend,
+                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress', 'shipping') THEN o.total_amount ELSE 0 END), 0) AS open_spend,
                 COUNT(o.id) AS order_count
             FROM orders o
             WHERE o.user_id = %i
@@ -1110,11 +1110,11 @@ final class OrderRepository
                 COUNT(o.id) AS total_order_count,
                 COALESCE(SUM(CASE WHEN o.status NOT IN ('declined', 'cancelled') THEN 1 ELSE 0 END), 0) AS active_order_count,
                 COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN 1 ELSE 0 END), 0) AS delivered_order_count,
-                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress') THEN 1 ELSE 0 END), 0) AS open_order_count,
+                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress', 'shipping') THEN 1 ELSE 0 END), 0) AS open_order_count,
                 COALESCE(SUM(CASE WHEN o.status = 'declined' THEN 1 ELSE 0 END), 0) AS declined_order_count,
                 COALESCE(SUM(CASE WHEN o.status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled_order_count,
                 COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN o.total_amount ELSE 0 END), 0) AS delivered_revenue,
-                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress') THEN o.total_amount ELSE 0 END), 0) AS open_revenue
+                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress', 'shipping') THEN o.total_amount ELSE 0 END), 0) AS open_revenue
             FROM orders o";
         $totalsArgs = [];
         if ($sinceDate !== null) {
@@ -1147,7 +1147,7 @@ final class OrderRepository
         $monthlySql = "SELECT
                 DATE_FORMAT(o.ordered_at, '%Y-%m') AS month_key,
                 COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN o.total_amount ELSE 0 END), 0) AS delivered_revenue,
-                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress') THEN o.total_amount ELSE 0 END), 0) AS open_revenue,
+                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress', 'shipping') THEN o.total_amount ELSE 0 END), 0) AS open_revenue,
                 COUNT(o.id) AS order_count
             FROM orders o
             WHERE o.status NOT IN ('declined', 'cancelled')";
@@ -1332,7 +1332,7 @@ final class OrderRepository
                 u.location,
                 COALESCE(SUM(o.total_amount), 0) AS total_revenue,
                 COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN o.total_amount ELSE 0 END), 0) AS delivered_revenue,
-                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress') THEN o.total_amount ELSE 0 END), 0) AS open_revenue,
+                COALESCE(SUM(CASE WHEN o.status IN ('pending', 'received', 'in_progress', 'shipping') THEN o.total_amount ELSE 0 END), 0) AS open_revenue,
                 COUNT(o.id) AS order_count,
                 COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN 1 ELSE 0 END), 0) AS delivered_count,
                 MAX(o.ordered_at) AS last_ordered_at
@@ -1484,7 +1484,7 @@ final class OrderRepository
                 COALESCE(MAX(id), 0) AS max_order_id,
                 COALESCE(MAX(updated_at), '') AS max_updated_at,
                 COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_count,
-                COALESCE(SUM(CASE WHEN status IN ('pending', 'received', 'in_progress') THEN 1 ELSE 0 END), 0) AS open_count,
+                COALESCE(SUM(CASE WHEN status IN ('pending', 'received', 'in_progress', 'shipping') THEN 1 ELSE 0 END), 0) AS open_count,
                 COALESCE(SUM(COALESCE(CHAR_LENGTH(notes), 0) + COALESCE(CHAR_LENGTH(po_number), 0) + COALESCE(CHAR_LENGTH(CAST(requested_delivery_date AS CHAR)), 0)), 0) AS detail_checksum
              FROM orders"
         )->fetch();
@@ -1599,7 +1599,7 @@ final class OrderRepository
                 COUNT(*) AS total_count,
                 COALESCE(MAX(id), 0) AS max_order_id,
                 COALESCE(MAX(updated_at), '') AS max_updated_at,
-                COALESCE(SUM(CASE WHEN status IN ('pending', 'received', 'in_progress') THEN 1 ELSE 0 END), 0) AS active_count,
+                COALESCE(SUM(CASE WHEN status IN ('pending', 'received', 'in_progress', 'shipping') THEN 1 ELSE 0 END), 0) AS active_count,
                 COALESCE(SUM(COALESCE(CHAR_LENGTH(notes), 0) + COALESCE(CHAR_LENGTH(po_number), 0) + COALESCE(CHAR_LENGTH(CAST(requested_delivery_date AS CHAR)), 0)), 0) AS detail_checksum
              FROM orders
              WHERE user_id = %i",

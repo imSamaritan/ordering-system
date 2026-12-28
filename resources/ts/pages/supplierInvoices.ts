@@ -59,6 +59,7 @@ const EMPTY_SUMMARY: SupplierOrdersSummary = {
   pending_count: 0,
   received_count: 0,
   in_progress_count: 0,
+  shipping_count: 0,
   delivered_count: 0,
   declined_count: 0,
   cancelled_count: 0,
@@ -73,6 +74,7 @@ const EMPTY_STATUS_COUNTS: SupplierOrdersStatusCounts = {
   pending: 0,
   received: 0,
   in_progress: 0,
+  shipping: 0,
   delivered: 0,
   declined: 0,
   cancelled: 0,
@@ -575,8 +577,10 @@ export function supplierInvoicesPage(
           return 'Declined';
         case 'cancelled':
           return 'Cancelled';
+        case 'shipping':
+          return 'Shipping';
         case 'in_progress':
-          return 'In Progress';
+          return 'Picking';
         case 'received':
           return 'Received';
         default:
@@ -592,6 +596,8 @@ export function supplierInvoicesPage(
           return 'bg-red-100 text-red-800 border-red-200 dark:bg-red-950/70 dark:text-red-300 dark:border-red-800/80';
         case 'cancelled':
           return 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700';
+        case 'shipping':
+          return 'bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800/80';
         case 'in_progress':
           return 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/70 dark:text-blue-300 dark:border-blue-800/80';
         case 'received':

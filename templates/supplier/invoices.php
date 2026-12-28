@@ -421,7 +421,7 @@ $supplierSubtitle = 'Review finalized order invoices across Delivered, Declined,
                                     ></span>
                                 </div>
 
-                                <ol class="grid grid-cols-2 sm:grid-cols-4 gap-3 relative" aria-label="Order fulfillment progress">
+                                <ol class="grid grid-cols-2 sm:grid-cols-5 gap-3 relative" aria-label="Order fulfillment progress">
                                     <template x-for="(step, idx) in activeOrderProgress.steps" :key="step.key">
                                         <li class="relative flex flex-col items-start sm:items-center sm:text-center gap-1.5">
                                             <div

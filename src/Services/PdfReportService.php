@@ -118,6 +118,7 @@ final class PdfReportService
                     'delivered' => 'badge-delivered',
                     'declined' => 'badge-declined',
                     'cancelled' => 'badge-cancelled',
+                    'shipping' => 'badge-shipping',
                     'in_progress' => 'badge-progress',
                     'received' => 'badge-received',
                     default => 'badge-pending',
@@ -126,7 +127,8 @@ final class PdfReportService
                     'delivered' => 'Delivered (Complete)',
                     'declined' => 'Declined',
                     'cancelled' => 'Cancelled',
-                    'in_progress' => 'In Progress',
+                    'shipping' => 'Shipping',
+                    'in_progress' => 'Picking',
                     'received' => 'Received',
                     default => 'Pending',
                 };
@@ -230,6 +232,7 @@ final class PdfReportService
     .badge-delivered { background: #d1fae5; color: #065f46; }
     .badge-declined { background: #fee2e2; color: #991b1b; }
     .badge-cancelled { background: #f1f5f9; color: #475569; }
+    .badge-shipping { background: #e0e7ff; color: #3730a3; }
     .badge-progress { background: #dbeafe; color: #1e40af; }
     .badge-received { background: #fef3c7; color: #92400e; }
     .badge-pending { background: #e7e5e4; color: #44403c; }
@@ -351,10 +354,12 @@ HTML;
         $orderNumber = (string) ($order['order_number'] ?? '');
         $status = (string) ($order['status'] ?? 'pending');
         $statusLabel = match ($status) {
-            'in_progress' => 'In Progress',
+            'in_progress' => 'Picking',
+            'shipping' => 'Shipping',
             default => ucfirst($status),
         };
         $badgeClass = match ($status) {
+            'shipping' => 'badge-shipping',
             'in_progress' => 'badge-progress',
             'received' => 'badge-received',
             default => 'badge-pending',
@@ -435,6 +440,7 @@ HTML;
     .doc-title { font-size: 13px; font-weight: bold; color: #1c1917; margin-top: 2px; text-transform: uppercase; letter-spacing: 0.6px; }
     .meta-right { text-align: right; font-size: 9px; color: #57534e; }
     .badge { display: inline-block; padding: 3px 8px; border-radius: 10px; font-size: 8.5px; font-weight: bold; text-transform: uppercase; margin-top: 4px; }
+    .badge-shipping { background: #e0e7ff; color: #3730a3; }
     .badge-progress { background: #dbeafe; color: #1e40af; }
     .badge-received { background: #fef3c7; color: #92400e; }
     .badge-pending { background: #e7e5e4; color: #44403c; }
@@ -684,13 +690,15 @@ HTML;
             foreach ($orders as $order) {
                 $status = (string) ($order['status'] ?? 'pending');
                 $statusLabel = match ($status) {
-                    'in_progress' => 'In Progress',
+                    'in_progress' => 'Picking',
+                    'shipping' => 'Shipping',
                     default => ucfirst($status),
                 };
                 $badgeClass = match ($status) {
                     'delivered' => 'badge-delivered',
                     'declined' => 'badge-declined',
                     'cancelled' => 'badge-cancelled',
+                    'shipping' => 'badge-shipping',
                     'in_progress' => 'badge-progress',
                     'received' => 'badge-received',
                     default => 'badge-pending',
@@ -818,6 +826,7 @@ HTML;
     .badge-delivered { background: #d1fae5; color: #065f46; }
     .badge-declined { background: #fee2e2; color: #991b1b; }
     .badge-cancelled { background: #f5f5f4; color: #57534e; border: 1px solid #d6d3d1; }
+    .badge-shipping { background: #e0e7ff; color: #3730a3; }
     .badge-progress { background: #dbeafe; color: #1e40af; }
     .badge-received { background: #fef3c7; color: #92400e; }
     .badge-pending { background: #e7e5e4; color: #44403c; }

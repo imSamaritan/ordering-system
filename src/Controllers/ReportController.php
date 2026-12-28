@@ -19,6 +19,7 @@ final class ReportController
         'pending',
         'received',
         'in_progress',
+        'shipping',
         'delivered',
         'declined',
         'cancelled',
@@ -28,12 +29,14 @@ final class ReportController
         'pending',
         'received',
         'in_progress',
+        'shipping',
     ];
 
     private const QUEUE_STATUSES = [
         'pending',
         'received',
         'in_progress',
+        'shipping',
     ];
 
     private const INVOICE_STATUSES = [
@@ -126,7 +129,7 @@ final class ReportController
             $title = 'Customer Selected Invoices Statement';
             if ($statusParam !== '' && $statusParam !== 'all') {
                 if ($statusParam === 'open') {
-                    $statuses = ['pending', 'received', 'in_progress'];
+                    $statuses = ['pending', 'received', 'in_progress', 'shipping'];
                 } elseif ($statusParam === 'complete_and_declined' || $statusParam === 'delivered_and_declined') {
                     $statuses = ['delivered', 'declined'];
                 } elseif (in_array($statusParam, self::VALID_STATUSES, true)) {
@@ -140,8 +143,8 @@ final class ReportController
             $statuses = ['delivered', 'declined'];
             $scopeLabel = 'Complete / Delivered & Declined';
         } elseif ($statusParam === 'open') {
-            $statuses = ['pending', 'received', 'in_progress'];
-            $scopeLabel = 'Open Orders (Pending, Received & In Progress)';
+            $statuses = ['pending', 'received', 'in_progress', 'shipping'];
+            $scopeLabel = 'Open Orders (Pending, Received, Picking & Shipping)';
             $title = 'Customer Order Statement (Open Orders)';
         } elseif ($statusParam === 'all') {
             $statuses = [];
@@ -259,7 +262,7 @@ final class ReportController
         $statuses = [];
         if ($statusParam !== '' && $statusParam !== 'all') {
             if ($statusParam === 'open') {
-                $statuses = ['pending', 'received', 'in_progress'];
+                $statuses = ['pending', 'received', 'in_progress', 'shipping'];
             } elseif ($statusParam === 'complete_and_declined' || $statusParam === 'delivered_and_declined') {
                 $statuses = ['delivered', 'declined'];
             } elseif (in_array($statusParam, self::VALID_STATUSES, true)) {
@@ -1077,7 +1080,8 @@ final class ReportController
     private function formatStatusLabel(string $status): string
     {
         return match ($status) {
-            'in_progress' => 'In Progress',
+            'in_progress' => 'Picking',
+            'shipping' => 'Shipping',
             default => ucfirst($status),
         };
     }

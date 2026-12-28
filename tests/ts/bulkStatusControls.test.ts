@@ -14,7 +14,7 @@ describe('bulkStatusControls', () => {
     expect(ctx.hint).toBe('');
   });
 
-  it('shows Received, In Progress, and Delivered without counts when all selected orders are pending', () => {
+  it('shows only Mark Received when all selected orders are pending', () => {
     const ctx = computeBulkStatusContext([
       { id: 1, status: 'pending' },
       { id: 2, status: 'pending' },
@@ -22,16 +22,12 @@ describe('bulkStatusControls', () => {
 
     expect(ctx.isMixed).toBe(false);
     expect(ctx.allTerminal).toBe(false);
-    expect(ctx.actions.map((a) => a.status)).toEqual(['received', 'in_progress', 'delivered']);
-    expect(ctx.actions.map((a) => a.label)).toEqual([
-      'Mark Received',
-      'Mark In Progress',
-      'Mark Delivered',
-    ]);
+    expect(ctx.actions.map((a) => a.status)).toEqual(['received']);
+    expect(ctx.actions.map((a) => a.label)).toEqual(['Mark Received']);
     expect(ctx.actions[0]?.eligibleOrderIds).toEqual([1, 2]);
   });
 
-  it('shows only In Progress and Delivered when all selected orders are received', () => {
+  it('shows only Mark Picking when all selected orders are received', () => {
     const ctx = computeBulkStatusContext([
       { id: 10, status: 'received' },
       { id: 11, status: 'received' },
@@ -39,12 +35,21 @@ describe('bulkStatusControls', () => {
 
     expect(ctx.isMixed).toBe(false);
     expect(ctx.allTerminal).toBe(false);
-    expect(ctx.actions.map((a) => a.status)).toEqual(['in_progress', 'delivered']);
-    expect(ctx.actions.map((a) => a.label)).toEqual(['Mark In Progress', 'Mark Delivered']);
+    expect(ctx.actions.map((a) => a.status)).toEqual(['in_progress']);
+    expect(ctx.actions.map((a) => a.label)).toEqual(['Mark Picking']);
   });
 
-  it('shows only Delivered when all selected orders are in_progress', () => {
+  it('shows only Mark Shipping when all selected orders are in_progress (Picking)', () => {
     const ctx = computeBulkStatusContext([{ id: 20, status: 'in_progress' }]);
+
+    expect(ctx.isMixed).toBe(false);
+    expect(ctx.allTerminal).toBe(false);
+    expect(ctx.actions.map((a) => a.status)).toEqual(['shipping']);
+    expect(ctx.actions.map((a) => a.label)).toEqual(['Mark Shipping']);
+  });
+
+  it('shows only Mark Delivered when all selected orders are shipping', () => {
+    const ctx = computeBulkStatusContext([{ id: 25, status: 'shipping' }]);
 
     expect(ctx.isMixed).toBe(false);
     expect(ctx.allTerminal).toBe(false);
@@ -52,13 +57,13 @@ describe('bulkStatusControls', () => {
     expect(ctx.actions.map((a) => a.label)).toEqual(['Mark Delivered']);
   });
 
-  it('annotates exact eligible counts for mixed pending + received + in_progress selections', () => {
+  it('annotates exact single-step eligible counts for mixed pending + received + picking + shipping selections', () => {
     const ctx = computeBulkStatusContext([
       { id: 1, status: 'pending' },
       { id: 2, status: 'received' },
       { id: 3, status: 'received' },
       { id: 4, status: 'in_progress' },
-      { id: 5, status: 'in_progress' },
+      { id: 5, status: 'shipping' },
     ]);
 
     expect(ctx.isMixed).toBe(true);
@@ -72,15 +77,17 @@ describe('bulkStatusControls', () => {
       }))
     ).toEqual([
       { status: 'received', label: 'Mark Received (1)', eligible: 1, skipped: 4 },
-      { status: 'in_progress', label: 'Mark In Progress (3)', eligible: 3, skipped: 2 },
-      { status: 'delivered', label: 'Mark Delivered (5)', eligible: 5, skipped: 0 },
+      { status: 'in_progress', label: 'Mark Picking (2)', eligible: 2, skipped: 3 },
+      { status: 'shipping', label: 'Mark Shipping (1)', eligible: 1, skipped: 4 },
+      { status: 'delivered', label: 'Mark Delivered (1)', eligible: 1, skipped: 4 },
     ]);
     expect(ctx.actions[0]?.eligibleOrderIds).toEqual([1]);
-    expect(ctx.actions[1]?.eligibleOrderIds).toEqual([1, 2, 3]);
-    expect(ctx.actions[2]?.eligibleOrderIds).toEqual([1, 2, 3, 4, 5]);
+    expect(ctx.actions[1]?.eligibleOrderIds).toEqual([2, 3]);
+    expect(ctx.actions[2]?.eligibleOrderIds).toEqual([4]);
+    expect(ctx.actions[3]?.eligibleOrderIds).toEqual([5]);
   });
 
-  it('omits Mark Received when mixed selection contains only received and in_progress orders', () => {
+  it('omits Mark Received and Mark Delivered when mixed selection contains only received and in_progress orders', () => {
     const ctx = computeBulkStatusContext([
       { id: 2, status: 'received' },
       { id: 3, status: 'in_progress' },
@@ -88,7 +95,16 @@ describe('bulkStatusControls', () => {
     ]);
 
     expect(ctx.isMixed).toBe(true);
-    expect(ctx.actions.map((a) => a.label)).toEqual(['Mark In Progress (1)', 'Mark Delivered (3)']);
+    expect(ctx.actions.map((a) => a.label)).toEqual(['Mark Picking (1)', 'Mark Shipping (2)']);
+  });
+
+  it('rejects skipping stages in canBulkTransitionOrder', () => {
+    expect(canBulkTransitionOrder('pending', 'in_progress')).toBe(false);
+    expect(canBulkTransitionOrder('pending', 'shipping')).toBe(false);
+    expect(canBulkTransitionOrder('pending', 'delivered')).toBe(false);
+    expect(canBulkTransitionOrder('received', 'shipping')).toBe(false);
+    expect(canBulkTransitionOrder('received', 'delivered')).toBe(false);
+    expect(canBulkTransitionOrder('in_progress', 'delivered')).toBe(false);
   });
 
   it('defensively returns no actions and a clear hint if only terminal statuses are passed', () => {

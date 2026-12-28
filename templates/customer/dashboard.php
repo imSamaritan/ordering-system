@@ -216,12 +216,13 @@ $base = $basePath ?? '';
         </div>
 
         <div class="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 sm:p-5 shadow-xs">
-            <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">In Progress / Open</div>
+            <div class="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400">Open Orders</div>
             <div class="mt-1.5 sm:mt-2 text-lg sm:text-2xl font-bold text-stone-900 dark:text-stone-100" x-text="activePipelineCount"></div>
             <div class="mt-1 text-[11px] sm:text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
                 Pending: <span x-text="summary.pending_count"></span> &middot;
                 Received: <span x-text="summary.received_count"></span> &middot;
-                Processing: <span x-text="summary.in_progress_count"></span>
+                Picking: <span x-text="summary.in_progress_count"></span> &middot;
+                Shipping: <span x-text="summary.shipping_count"></span>
             </div>
         </div>
     </div>
@@ -345,7 +346,8 @@ $base = $basePath ?? '';
                     <option value="complete_and_declined">Delivered &amp; Declined</option>
                     <option value="pending">Pending</option>
                     <option value="received">Received</option>
-                    <option value="in_progress">In Progress</option>
+                    <option value="in_progress">Picking</option>
+                    <option value="shipping">Shipping</option>
                     <option value="delivered">Delivered (Complete)</option>
                     <option value="declined">Declined</option>
                     <option value="cancelled">Cancelled</option>
@@ -1223,7 +1225,7 @@ $base = $basePath ?? '';
                                     ></span>
                                 </div>
 
-                                <ol class="grid grid-cols-2 sm:grid-cols-4 gap-3 relative" aria-label="Order fulfillment progress">
+                                <ol class="grid grid-cols-2 sm:grid-cols-5 gap-3 relative" aria-label="Order fulfillment progress">
                                     <template x-for="(step, idx) in activeOrderProgress.steps" :key="step.key">
                                         <li class="relative flex flex-col items-start sm:items-center sm:text-center gap-1.5">
                                             <!-- Horizontal connector on desktop -->

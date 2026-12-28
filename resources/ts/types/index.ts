@@ -16,7 +16,7 @@ export interface ThemeDefinition {
 }
 
 export type OrderStatus =
-  'pending' | 'received' | 'in_progress' | 'delivered' | 'declined' | 'cancelled';
+  'pending' | 'received' | 'in_progress' | 'shipping' | 'delivered' | 'declined' | 'cancelled';
 
 export interface User {
   id: number;
@@ -134,7 +134,7 @@ export type OrderProgressStepState = 'completed' | 'current' | 'upcoming';
 export type DeliveryUrgency = 'overdue' | 'today' | 'tomorrow';
 
 export interface OrderProgressStep {
-  key: 'pending' | 'received' | 'in_progress' | 'delivered';
+  key: 'pending' | 'received' | 'in_progress' | 'shipping' | 'delivered';
   label: string;
   state: OrderProgressStepState;
   timestamp: string | null;
@@ -164,6 +164,7 @@ export interface SupplierCompanyCard {
   pending_orders: number;
   received_orders: number;
   in_progress_orders: number;
+  shipping_orders?: number;
   delivered_orders: number;
   declined_orders: number;
   cancelled_orders?: number;
@@ -178,6 +179,7 @@ export interface SupplierCompaniesSummary {
   total_orders: number;
   pending_orders: number;
   in_progress_orders: number;
+  shipping_orders?: number;
   delivered_orders: number;
   total_revenue: number;
 }
@@ -219,6 +221,7 @@ export interface SupplierOrdersSummary {
   pending_count: number;
   received_count: number;
   in_progress_count: number;
+  shipping_count: number;
   delivered_count: number;
   declined_count: number;
   cancelled_count: number;
@@ -233,6 +236,7 @@ export interface SupplierOrdersStatusCounts {
   pending: number;
   received: number;
   in_progress: number;
+  shipping: number;
   delivered: number;
   declined: number;
   cancelled: number;
@@ -270,6 +274,7 @@ export interface CustomerOrdersSummary {
   pending_count: number;
   received_count: number;
   in_progress_count: number;
+  shipping_count: number;
 }
 
 export interface CustomerOrderStatusCounts {
@@ -278,6 +283,7 @@ export interface CustomerOrderStatusCounts {
   pending: number;
   received: number;
   in_progress: number;
+  shipping: number;
   delivered: number;
   declined: number;
   cancelled: number;
