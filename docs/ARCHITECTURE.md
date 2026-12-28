@@ -101,7 +101,8 @@ stateDiagram-v2
     cancelled --> [*]
 ```
 
-- **Bulk status updates** (`POST /api/v1/supplier/orders/bulk-status`) allow transitioning up to **15 orders** at a time to `received`, `in_progress`, or `delivered`.
+- **Active queue vs. invoices separation:** The Orders Queue (`/supplier`, `scope=queue`) displays only open orders (`pending`, `received`, `in_progress`). Once an order is marked `delivered`, `declined`, or `cancelled`, it automatically leaves the active queue and moves to the Orders Invoices Archive (`/supplier/orders/invoices`).
+- **Smart context-aware bulk status updates** (`POST /api/v1/supplier/orders/bulk-status` + `resources/ts/shared/bulkStatusControls.ts`): Allow transitioning up to **15 eligible open orders** at a time to `received`, `in_progress`, or `delivered`. The bulk action bar dynamically renders only valid forward buttons for the checked orders, displays exact eligible counts on mixed-status selections, confirms eligible vs. unchanged counts in the global confirmation modal, and submits only eligible `order_ids`.
 - **Audit trail:** Every status transition is recorded in `order_status_history` with `old_status`, `new_status`, `changed_by_user_id`, optional `note`, and `changed_at`.
 - **Deadlock resilience:** Order placement and stock mutations run inside database transactions with up to `MAX_DEADLOCK_RETRIES = 3` retries.
 - **Price & name snapshots:** `order_items` stores `product_name_snapshot`, `unit_name_snapshot`, and `unit_price_snapshot` at purchase time so historical invoices remain immutable when catalog prices change.
@@ -129,8 +130,8 @@ To avoid floating-point drift on decimal weights (`kg` in `0.1` steps):
   - `shared/index.js` — Initializes Alpine.js and registers global stores (`theme`, `cart`, `auth`, `toast`, `confirm`) and shared components (`cartDrawer`, `accountProfilePanel`, `emailReportsPanel`).
   - `pages/storefront.js` — Catalog browsing, filtering, and add-to-cart controls.
   - `pages/auth.js` — Login, registration, supplier setup, email verification, and password reset forms.
-  - `pages/customerDashboard.js` — Customer orders, analytics, templates, profile, and live sync.
-  - `pages/supplierDashboard.js` — Supplier orders queue, bulk status, buyers, analytics, inventory CRUD, and live sync.
+  - `pages/customerDashboard.js` — Customer orders, analytics, templates (with inline `templateProductPicker.ts` catalog picker), profile, mobile modal back-button guard (`modalHistory.ts`), and live sync.
+  - `pages/supplierDashboard.js` — Supplier active orders queue, smart context-aware bulk status controls (`bulkStatusControls.ts`), buyers, analytics, inventory CRUD, mobile modal back-button guard (`modalHistory.ts`), and live sync.
   - `pages/supplierInvoices.js` — Supplier invoice archive and PDF/CSV exports.
   - `pages/supplierEmailReports.js` — Supplier email delivery log viewer.
 
@@ -170,3 +171,4 @@ The database uses InnoDB with `utf8mb4_unicode_ci` across 12 application tables 
 6. `20261130000600_add_supplier_delivery_schedule_index.php` — Composite index `(requested_delivery_date, status)`
 7. `20261130000700_add_live_sync_indexes.php` — `updated_at` indexes on `orders` and `products` for fast live-sync polling
 8. `20261210000800_enforce_single_supplier_constraint.php` — `supplier_setup_tokens` table & `users.supplier_singleton` unique constraint
+9. `20261215000900_fix_supplier_email_log_ownership.php` — Aligns supplier `email_logs` ownership for dual-stream delivery reporting

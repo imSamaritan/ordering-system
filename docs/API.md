@@ -59,7 +59,7 @@ Authentication uses an `HttpOnly` JWT cookie (`JWT_COOKIE_NAME`, default `orderi
 | `GET` | `/api/v1/profile` | Any authenticated role | Fetches the current user's profile details. |
 | `PATCH` | `/api/v1/profile` | Any authenticated role | Updates contact name, company name, phone, or location. |
 | `POST` | `/api/v1/profile/change-password` | Any authenticated role | Changes the user's password after verifying the current password. |
-| `GET` | `/api/v1/profile/email-reports` | Any authenticated role | Lists transactional email delivery logs for the account (or all logs for supplier). |
+| `GET` | `/api/v1/profile/email-reports` | Any authenticated role | Lists transactional email delivery logs for the account (supports dual-stream filtering for suppliers). |
 
 > **Compatibility aliases** for `customer` / `company`: `GET /api/v1/customer/profile`, `PATCH /api/v1/customer/profile`, and `POST /api/v1/customer/change-password`.
 
@@ -104,10 +104,10 @@ Authentication uses an `HttpOnly` JWT cookie (`JWT_COOKIE_NAME`, default `orderi
 | --- | --- | --- |
 | `GET` | `/api/v1/supplier/sync` | Lightweight live-sync fingerprint (`version`, `orders_version`, `inventory_version`, counts, latest event). |
 | `GET` | `/api/v1/supplier/analytics` | Returns supplier revenue, order pipeline, and top-product analytics. |
-| `GET` | `/api/v1/supplier/orders` | Lists all orders with search, status, date range, and pagination filters. |
+| `GET` | `/api/v1/supplier/orders` | Lists orders with `scope` (`queue` for open orders / `invoices` for terminal archive), search, status, date range, and pagination filters. |
 | `GET` | `/api/v1/supplier/orders/{id}` | Returns full order detail, buyer info, line items, and status history. |
 | `PATCH` | `/api/v1/supplier/orders/{id}/status` | Transitions an order's status (restores stock if declined; logs history; notifies buyer). |
-| `POST` | `/api/v1/supplier/orders/bulk-status` | Bulk-updates up to 15 orders to `received`, `in_progress`, or `delivered`. |
+| `POST` | `/api/v1/supplier/orders/bulk-status` | Bulk-updates up to 15 eligible open orders to `received`, `in_progress`, or `delivered`. |
 
 ### Buyers / Companies
 | Method | Endpoint | Description |
