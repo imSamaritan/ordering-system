@@ -133,7 +133,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
   `order_number` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `user_id` int unsigned NOT NULL,
-  `status` enum('pending','received','in_progress','delivered','declined','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
+  `status` enum('pending','received','in_progress','shipping','delivered','declined','cancelled') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'pending',
   `total_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `notes` text COLLATE utf8mb4_unicode_ci,
   `po_number` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -242,7 +242,9 @@ INSERT IGNORE INTO `phinxlog` (`version`, `migration_name`, `start_time`, `end_t
   (20261129000500, 'AddPoAndDeliveryDateToOrders', NOW(), NOW(), 0),
   (20261130000600, 'AddSupplierDeliveryScheduleIndex', NOW(), NOW(), 0),
   (20261130000700, 'AddLiveSyncIndexes', NOW(), NOW(), 0),
-  (20261210000800, 'EnforceSingleSupplierConstraint', NOW(), NOW(), 0);
+  (20261210000800, 'EnforceSingleSupplierConstraint', NOW(), NOW(), 0),
+  (20261215000900, 'FixSupplierEmailLogOwnership', NOW(), NOW(), 0),
+  (20261228001000, 'AddShippingOrderStatus', NOW(), NOW(), 0);
 
 -- Seed categories
 INSERT IGNORE INTO `categories` (`id`, `name`, `slug`, `sort_order`) VALUES

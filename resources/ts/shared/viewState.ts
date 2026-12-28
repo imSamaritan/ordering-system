@@ -2,7 +2,13 @@ export const SUPPLIER_QUEUE_STATUS_STORAGE_KEY = 'fresh_produce_supplier_queue_s
 export const CUSTOMER_ACTIVE_TAB_STORAGE_KEY = 'fresh_produce_customer_dashboard_tab';
 export const CUSTOMER_STATUS_FILTER_STORAGE_KEY = 'fresh_produce_customer_status_filter';
 
-export const VALID_SUPPLIER_QUEUE_STATUSES = ['all', 'pending', 'received', 'in_progress'] as const;
+export const VALID_SUPPLIER_QUEUE_STATUSES = [
+  'all',
+  'pending',
+  'received',
+  'in_progress',
+  'shipping',
+] as const;
 export type SupplierQueueStatusFilter = (typeof VALID_SUPPLIER_QUEUE_STATUSES)[number];
 
 export const VALID_CUSTOMER_TABS = [
@@ -20,6 +26,7 @@ export const VALID_CUSTOMER_STATUS_FILTERS = [
   'pending',
   'received',
   'in_progress',
+  'shipping',
   'delivered',
   'declined',
   'cancelled',

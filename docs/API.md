@@ -106,8 +106,8 @@ Authentication uses an `HttpOnly` JWT cookie (`JWT_COOKIE_NAME`, default `orderi
 | `GET` | `/api/v1/supplier/analytics` | Returns supplier revenue, order pipeline, and top-product analytics. |
 | `GET` | `/api/v1/supplier/orders` | Lists orders with `scope` (`queue` for open orders / `invoices` for terminal archive), search, status, date range, and pagination filters. |
 | `GET` | `/api/v1/supplier/orders/{id}` | Returns full order detail, buyer info, line items, and status history. |
-| `PATCH` | `/api/v1/supplier/orders/{id}/status` | Transitions an order's status (restores stock if declined; logs history; notifies buyer). |
-| `POST` | `/api/v1/supplier/orders/bulk-status` | Bulk-updates up to 15 eligible open orders to `received`, `in_progress`, or `delivered`. |
+| `PATCH` | `/api/v1/supplier/orders/{id}/status` | Transitions an order strictly to its next linear stage (`pending` → `received` → `in_progress` [Picking] → `shipping` → `delivered`) or `declined` (restores stock if declined; logs history; notifies buyer). |
+| `POST` | `/api/v1/supplier/orders/bulk-status` | Bulk-updates up to 15 eligible open orders to their next linear stage (`received`, `in_progress`, `shipping`, or `delivered`). |
 
 ### Buyers / Companies
 | Method | Endpoint | Description |

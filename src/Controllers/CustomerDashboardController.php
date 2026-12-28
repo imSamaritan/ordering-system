@@ -18,6 +18,7 @@ final class CustomerDashboardController
         'pending',
         'received',
         'in_progress',
+        'shipping',
         'delivered',
         'declined',
         'cancelled',
@@ -129,7 +130,7 @@ final class CustomerDashboardController
         $statuses = [];
         if ($statusParam !== '' && $statusParam !== 'all') {
             if ($statusParam === 'open') {
-                $statuses = ['pending', 'received', 'in_progress'];
+                $statuses = ['pending', 'received', 'in_progress', 'shipping'];
             } elseif ($statusParam === 'complete_and_declined' || $statusParam === 'delivered_and_declined') {
                 $statuses = ['delivered', 'declined'];
             } elseif (in_array($statusParam, self::VALID_STATUSES, true)) {
@@ -169,6 +170,7 @@ final class CustomerDashboardController
             'pending' => 0,
             'received' => 0,
             'in_progress' => 0,
+            'shipping' => 0,
             'delivered' => 0,
             'declined' => 0,
             'cancelled' => 0,
@@ -178,7 +180,7 @@ final class CustomerDashboardController
             if (isset($statusCounts[$st])) {
                 $statusCounts[$st]++;
             }
-            if (in_array($st, ['pending', 'received', 'in_progress'], true)) {
+            if (in_array($st, ['pending', 'received', 'in_progress', 'shipping'], true)) {
                 $statusCounts['open']++;
             }
         }
@@ -193,6 +195,7 @@ final class CustomerDashboardController
         $pendingCount = 0;
         $receivedCount = 0;
         $inProgressCount = 0;
+        $shippingCount = 0;
 
         $includeExcludedInTotal = in_array(
             $statusParam,
@@ -226,6 +229,9 @@ final class CustomerDashboardController
                     break;
                 case 'in_progress':
                     $inProgressCount++;
+                    break;
+                case 'shipping':
+                    $shippingCount++;
                     break;
                 default:
                     $pendingCount++;
@@ -271,6 +277,7 @@ final class CustomerDashboardController
                 'pending_count' => $pendingCount,
                 'received_count' => $receivedCount,
                 'in_progress_count' => $inProgressCount,
+                'shipping_count' => $shippingCount,
             ],
             'status_counts' => $statusCounts,
             'pagination' => $pagination,

@@ -10,6 +10,7 @@ const OPEN_FULFILLMENT_STATUSES: ReadonlySet<Order['status']> = new Set([
   'pending',
   'received',
   'in_progress',
+  'shipping',
 ]);
 
 const LINEAR_STEPS: ReadonlyArray<{
@@ -18,7 +19,8 @@ const LINEAR_STEPS: ReadonlyArray<{
 }> = [
   { key: 'pending', label: 'Pending' },
   { key: 'received', label: 'Received' },
-  { key: 'in_progress', label: 'In Progress' },
+  { key: 'in_progress', label: 'Picking' },
+  { key: 'shipping', label: 'Shipping' },
   { key: 'delivered', label: 'Delivered' },
 ];
 
@@ -46,9 +48,9 @@ function findHistoryEntry(
 }
 
 /**
- * Builds the 4-step fulfillment progress model for an order.
+ * Builds the 5-step fulfillment progress model for an order.
  *
- * - For linear statuses (`pending` -> `received` -> `in_progress` -> `delivered`),
+ * - For linear statuses (`pending` -> `received` -> `in_progress` [Picking] -> `shipping` -> `delivered`),
  *   all milestones up to the active stage are filled cleanly (no "skipped" gap state).
  * - For terminal statuses (`declined` / `cancelled`), milestones reached before
  *   termination stay completed and a terminal banner carries the exact timestamp/note.
@@ -58,12 +60,14 @@ export function buildOrderProgress(order: Order): OrderProgressSummary {
 
   const receivedHistory = findHistoryEntry(history, 'received');
   const inProgressHistory = findHistoryEntry(history, 'in_progress');
+  const shippingHistory = findHistoryEntry(history, 'shipping');
   const deliveredHistory = findHistoryEntry(history, 'delivered');
 
   const timestamps: Record<OrderProgressStep['key'], string | null> = {
     pending: order.ordered_at || null,
     received: order.received_at ?? receivedHistory?.changed_at ?? null,
     in_progress: inProgressHistory?.changed_at ?? null,
+    shipping: shippingHistory?.changed_at ?? null,
     delivered: order.delivered_at ?? deliveredHistory?.changed_at ?? null,
   };
 
@@ -75,7 +79,9 @@ export function buildOrderProgress(order: Order): OrderProgressSummary {
         : (terminalEntry?.changed_at ?? null);
 
     let lastReachedIndex = 0;
-    if (timestamps.in_progress !== null) {
+    if (timestamps.shipping !== null) {
+      lastReachedIndex = 3;
+    } else if (timestamps.in_progress !== null) {
       lastReachedIndex = 2;
     } else if (timestamps.received !== null) {
       lastReachedIndex = 1;

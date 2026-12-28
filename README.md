@@ -30,7 +30,7 @@ A full-stack B2B/B2C wholesale and retail produce ordering and inventory managem
 
 ### Supplier Portal (`/supplier`)
 - **Single-Supplier Architecture:** Enforced at both the application and database levels (`users.supplier_singleton` unique generated column + one-time `supplier_setup_tokens` lockout via `/setup/supplier`).
-- **Orders Queue & Smart Bulk Actions (`/supplier`):** View active incoming orders (`pending`, `received`, `in_progress`), transition single orders (`pending` → `received` → `in_progress` → `delivered` / `declined`), and use **context-aware bulk status controls** that dynamically show only valid next-status buttons and exact eligible counts for mixed selections (up to 15 orders at once). Completed, declined, and cancelled orders automatically move to `/supplier/orders/invoices`.
+- **Orders Queue & Strict Linear Bulk Actions (`/supplier`):** View active incoming orders (`pending`, `received`, `in_progress` [Picking], `shipping`), progress single orders strictly in linear order (`pending` → `received` → `Picking` → `Shipping` → `delivered`, with non-next buttons disabled and `Decline` always active on open orders), and use **context-aware bulk status controls** that dynamically show only valid single-step next-status buttons and exact eligible counts for mixed selections (up to 15 orders at once). Completed, declined, and cancelled orders automatically move to `/supplier/orders/invoices`.
 - **Invoices Archive & Packing Slips (`/supplier/orders/invoices`):** Filter historical orders, download per-order **PDF Packing Slips**, and export **PDF/CSV** reports.
 - **Inventory & Pricing CRUD (`/supplier/inventory`):** Create, edit, activate/deactivate, and delete products; adjust stock and pricing; upload validated product images (JPEG, PNG, WebP, GIF up to 5 MB); export catalog CSV.
 - **Buyer Management:** View registered customers/companies, inspect per-company order history, and activate/deactivate buyer accounts.
@@ -58,7 +58,7 @@ A full-stack B2B/B2C wholesale and retail produce ordering and inventory managem
 ordering-system/
 ├── config/                  # Slim bootstrap: settings, DI container, middleware, routes
 ├── database/
-│   ├── migrations/          # Phinx schema migrations (9 migrations)
+│   ├── migrations/          # Phinx schema migrations (10 migrations)
 │   ├── seeds/               # InitialCatalogSeeder (categories, units, 98 products)
 │   └── production_*.sql     # Pre-built SQL install & upgrade scripts for cPanel
 ├── docs/                    # Architecture, database, and API documentation

@@ -53,6 +53,14 @@ describe('orderProgress helpers', () => {
       'upcoming',
       'upcoming',
       'upcoming',
+      'upcoming',
+    ]);
+    expect(progress.steps.map((s) => s.label)).toEqual([
+      'Pending',
+      'Received',
+      'Picking',
+      'Shipping',
+      'Delivered',
     ]);
     expect(progress.steps[0]?.timestamp).toBe('2026-11-29 08:00:00');
     expect(progress.steps[1]?.timestamp).toBeNull();
@@ -88,15 +96,17 @@ describe('orderProgress helpers', () => {
     );
 
     expect(progress.terminalStatus).toBeNull();
-    expect(progress.completedConnectors).toBe(3);
+    expect(progress.completedConnectors).toBe(4);
     expect(progress.steps.map((s) => s.state)).toEqual([
+      'completed',
       'completed',
       'completed',
       'completed',
       'completed',
     ]);
     expect(progress.steps[2]?.timestamp).toBeNull();
-    expect(progress.steps[3]?.timestamp).toBe('2026-11-29 12:00:00');
+    expect(progress.steps[3]?.timestamp).toBeNull();
+    expect(progress.steps[4]?.timestamp).toBe('2026-11-29 12:00:00');
   });
 
   it('populates in_progress timestamp from status_history', () => {
@@ -142,8 +152,66 @@ describe('orderProgress helpers', () => {
       'completed',
       'current',
       'upcoming',
+      'upcoming',
     ]);
     expect(progress.steps[2]?.timestamp).toBe('2026-11-29 10:15:00');
+  });
+
+  it('populates shipping timestamp from status_history', () => {
+    const progress = buildOrderProgress(
+      makeOrder({
+        status: 'shipping',
+        received_at: '2026-11-29 09:00:00',
+        status_history: [
+          {
+            id: 1,
+            old_status: null,
+            new_status: 'pending',
+            note: null,
+            changed_at: '2026-11-29 08:00:00',
+            changed_by_name: 'Buyer',
+            changed_by_role: 'company',
+          },
+          {
+            id: 2,
+            old_status: 'pending',
+            new_status: 'received',
+            note: null,
+            changed_at: '2026-11-29 09:00:00',
+            changed_by_name: 'Supplier',
+            changed_by_role: 'supplier',
+          },
+          {
+            id: 3,
+            old_status: 'received',
+            new_status: 'in_progress',
+            note: 'Picking crate.',
+            changed_at: '2026-11-29 10:15:00',
+            changed_by_name: 'Supplier',
+            changed_by_role: 'supplier',
+          },
+          {
+            id: 4,
+            old_status: 'in_progress',
+            new_status: 'shipping',
+            note: 'Loaded on van.',
+            changed_at: '2026-11-29 11:00:00',
+            changed_by_name: 'Supplier',
+            changed_by_role: 'supplier',
+          },
+        ],
+      })
+    );
+
+    expect(progress.completedConnectors).toBe(3);
+    expect(progress.steps.map((s) => s.state)).toEqual([
+      'completed',
+      'completed',
+      'completed',
+      'current',
+      'upcoming',
+    ]);
+    expect(progress.steps[3]?.timestamp).toBe('2026-11-29 11:00:00');
   });
 
   it('captures terminal metadata for cancelled and declined orders', () => {
@@ -180,6 +248,7 @@ describe('orderProgress helpers', () => {
     expect(cancelled.terminalNote).toBe('Duplicate order');
     expect(cancelled.steps.map((s) => s.state)).toEqual([
       'completed',
+      'upcoming',
       'upcoming',
       'upcoming',
       'upcoming',
@@ -228,6 +297,7 @@ describe('orderProgress helpers', () => {
     expect(declined.steps.map((s) => s.state)).toEqual([
       'completed',
       'completed',
+      'upcoming',
       'upcoming',
       'upcoming',
     ]);
@@ -281,10 +351,11 @@ describe('orderProgress helpers', () => {
     expect(getDeliveryUrgencyBadgeClass(null)).toBe('');
   });
 
-  it('allows packing slip download strictly for pending, received, and in_progress orders', () => {
+  it('allows packing slip download strictly for pending, received, in_progress, and shipping orders', () => {
     expect(canDownloadPackingSlip(makeOrder({ status: 'pending' }))).toBe(true);
     expect(canDownloadPackingSlip(makeOrder({ status: 'received' }))).toBe(true);
     expect(canDownloadPackingSlip(makeOrder({ status: 'in_progress' }))).toBe(true);
+    expect(canDownloadPackingSlip(makeOrder({ status: 'shipping' }))).toBe(true);
 
     expect(canDownloadPackingSlip(makeOrder({ status: 'delivered' }))).toBe(false);
     expect(canDownloadPackingSlip(makeOrder({ status: 'declined' }))).toBe(false);

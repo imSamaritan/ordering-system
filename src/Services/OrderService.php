@@ -17,16 +17,17 @@ final class OrderService
 {
     /** @var array<string, list<string>> */
     public const ALLOWED_TRANSITIONS = [
-        'pending' => ['received', 'in_progress', 'delivered', 'declined'],
-        'received' => ['in_progress', 'delivered', 'declined'],
-        'in_progress' => ['delivered', 'declined'],
+        'pending' => ['received', 'declined'],
+        'received' => ['in_progress', 'declined'],
+        'in_progress' => ['shipping', 'declined'],
+        'shipping' => ['delivered', 'declined'],
         'delivered' => [],
         'declined' => [],
         'cancelled' => [],
     ];
 
     /** @var list<string> */
-    public const BULK_ALLOWED_TARGET_STATUSES = ['received', 'in_progress', 'delivered'];
+    public const BULK_ALLOWED_TARGET_STATUSES = ['received', 'in_progress', 'shipping', 'delivered'];
 
     public const MAX_BULK_ORDERS = 15;
 
@@ -563,13 +564,13 @@ HTML;
         ?string $note = null
     ): array {
         $normalizedStatus = strtolower(trim($newStatus));
-        $validTargets = ['received', 'in_progress', 'delivered', 'declined'];
+        $validTargets = ['received', 'in_progress', 'shipping', 'delivered', 'declined'];
         if (!in_array($normalizedStatus, $validTargets, true)) {
             return [
                 'ok' => false,
                 'status' => 422,
-                'message' => 'Invalid target status. Allowed values: received, in_progress, delivered, declined.',
-                'errors' => ['status' => 'Status must be one of: received, in_progress, delivered, declined.'],
+                'message' => 'Invalid target status. Allowed values: received, in_progress, shipping, delivered, declined.',
+                'errors' => ['status' => 'Status must be one of: received, in_progress, shipping, delivered, declined.'],
             ];
         }
 
@@ -615,7 +616,7 @@ HTML;
             $receivedAt = $lockedOrder['received_at'];
             $deliveredAt = $lockedOrder['delivered_at'];
 
-            if (in_array($normalizedStatus, ['received', 'in_progress', 'delivered'], true) && $receivedAt === null) {
+            if (in_array($normalizedStatus, ['received', 'in_progress', 'shipping', 'delivered'], true) && $receivedAt === null) {
                 $receivedAt = $now;
             }
             if ($normalizedStatus === 'delivered' && $deliveredAt === null) {
@@ -671,7 +672,7 @@ HTML;
     }
 
     /**
-     * Bulk transitions multiple orders to a forward fulfillment status (received, in_progress, delivered).
+     * Bulk transitions multiple orders to a forward fulfillment status (received, in_progress, shipping, delivered).
      * Declined is intentionally disallowed in bulk mode so each decline receives individual review.
      *
      * @param list<mixed> $rawOrderIds
@@ -695,7 +696,7 @@ HTML;
         if (!in_array($normalizedStatus, self::BULK_ALLOWED_TARGET_STATUSES, true)) {
             $message = $normalizedStatus === 'declined'
                 ? 'Bulk status updates cannot decline orders. Please decline orders individually.'
-                : 'Invalid bulk target status. Allowed values: received, in_progress, delivered.';
+                : 'Invalid bulk target status. Allowed values: received, in_progress, shipping, delivered.';
 
             return [
                 'ok' => false,
@@ -1220,7 +1221,8 @@ HTML;
     {
         return match ($status) {
             'received' => 'Received',
-            'in_progress' => 'In Progress',
+            'in_progress' => 'Picking',
+            'shipping' => 'Shipping',
             'delivered' => 'Delivered',
             'declined' => 'Declined',
             'cancelled' => 'Cancelled',
@@ -1363,6 +1365,7 @@ HTML;
         $accentColor = match ($newStatus) {
             'delivered' => '#065f46',
             'declined' => '#991b1b',
+            'shipping' => '#4338ca',
             'in_progress' => '#1d4ed8',
             default => '#92400e',
         };

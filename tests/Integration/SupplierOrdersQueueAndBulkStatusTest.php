@@ -289,7 +289,9 @@ final class SupplierOrdersQueueAndBulkStatusTest extends TestCase
         $bulkTooManyBody = json_decode((string) $bulkTooManyRes->getBody(), true, 512, JSON_THROW_ON_ERROR);
         $this->assertStringContainsString('15', (string) ($bulkTooManyBody['message'] ?? ''));
 
-        // 12. Bulk status transition: mix valid open orders + already-delivered order
+        // 12. Bulk status transition under strict linear progression:
+        // Only received ($ordTomorrowId) transitions to in_progress (Picking);
+        // pending ($ordOverdueId, $ordTodayId) and delivered ($ordDeliveredId) are skipped.
         $bulkValidReq = $reqFactory->createServerRequest('POST', '/api/v1/supplier/orders/bulk-status')
             ->withCookieParams([$cookieName => $supplierToken])
             ->withHeader('Content-Type', 'application/json')
@@ -303,19 +305,36 @@ final class SupplierOrdersQueueAndBulkStatusTest extends TestCase
         $bulkBody = json_decode((string) $bulkValidRes->getBody(), true, 512, JSON_THROW_ON_ERROR);
         $this->assertTrue($bulkBody['success']);
         $this->assertSame(4, $bulkBody['data']['summary']['requested']);
-        $this->assertSame(3, $bulkBody['data']['summary']['updated_count']);
-        $this->assertSame(1, $bulkBody['data']['summary']['skipped_count']);
-        $this->assertSame($ordDeliveredId, (int) $bulkBody['data']['skipped'][0]['order_id']);
+        $this->assertSame(1, $bulkBody['data']['summary']['updated_count']);
+        $this->assertSame(3, $bulkBody['data']['summary']['skipped_count']);
+        $this->assertSame($ordTomorrowId, (int) $bulkBody['data']['updated'][0]['id']);
 
         // Verify DB statuses and audit history notes were persisted
-        $updatedStatus = $this->db->query('SELECT status FROM orders WHERE id = %i', $ordTodayId)->fetchSingle();
+        $updatedStatus = $this->db->query('SELECT status FROM orders WHERE id = %i', $ordTomorrowId)->fetchSingle();
         $this->assertSame('in_progress', $updatedStatus);
 
         $historyNote = $this->db->query(
             'SELECT note FROM order_status_history WHERE order_id = %i ORDER BY id DESC LIMIT 1',
-            $ordTodayId
+            $ordTomorrowId
         )->fetchSingle();
         $this->assertSame('Packing morning crates.', $historyNote);
+
+        // 12b. Bulk transition from in_progress (Picking) -> shipping
+        $bulkShippingReq = $reqFactory->createServerRequest('POST', '/api/v1/supplier/orders/bulk-status')
+            ->withCookieParams([$cookieName => $supplierToken])
+            ->withHeader('Content-Type', 'application/json')
+            ->withBody($streamFactory->createStream((string) json_encode([
+                'order_ids' => [$ordTodayId, $ordTomorrowId],
+                'status' => 'shipping',
+                'note' => 'Loaded onto morning delivery van.',
+            ])));
+        $bulkShippingRes = $this->app->handle($bulkShippingReq);
+        $this->assertSame(200, $bulkShippingRes->getStatusCode());
+        $bulkShippingBody = json_decode((string) $bulkShippingRes->getBody(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(1, $bulkShippingBody['data']['summary']['updated_count']);
+        $this->assertSame(1, $bulkShippingBody['data']['summary']['skipped_count']);
+        $shippedStatus = $this->db->query('SELECT status FROM orders WHERE id = %i', $ordTomorrowId)->fetchSingle();
+        $this->assertSame('shipping', $shippedStatus);
 
         // 13. Invalid filter parameters return 422
         $invalidFilterRes = $this->app->handle(

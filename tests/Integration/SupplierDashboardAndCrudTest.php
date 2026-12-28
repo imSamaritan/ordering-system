@@ -306,8 +306,19 @@ final class SupplierDashboardAndCrudTest extends TestCase
         $compOrdersBody = json_decode((string) $compOrdersRes->getBody(), true, 512, JSON_THROW_ON_ERROR);
         $this->assertCount(2, $compOrdersBody['data']['orders']);
 
-        // 8. Transition Order 1: pending -> received -> in_progress -> delivered
-        foreach (['received', 'in_progress', 'delivered'] as $nextStatus) {
+        // 8a. Stage-skipping pending -> in_progress (Picking) is rejected with 422
+        $skipRes = $this->app->handle(
+            $reqFactory->createServerRequest('PATCH', "/api/v1/supplier/orders/{$order1Id}/status")
+                ->withHeader('Content-Type', 'application/json')
+                ->withCookieParams([$cookieName => $supplierToken])
+                ->withBody($streamFactory->createStream(json_encode([
+                    'status' => 'in_progress',
+                ], JSON_THROW_ON_ERROR)))
+        );
+        $this->assertSame(422, $skipRes->getStatusCode());
+
+        // 8b. Transition Order 1 strictly in linear order: pending -> received -> in_progress (Picking) -> shipping -> delivered
+        foreach (['received', 'in_progress', 'shipping', 'delivered'] as $nextStatus) {
             $transRes = $this->app->handle(
                 $reqFactory->createServerRequest('PATCH', "/api/v1/supplier/orders/{$order1Id}/status")
                     ->withHeader('Content-Type', 'application/json')
@@ -323,7 +334,7 @@ final class SupplierDashboardAndCrudTest extends TestCase
             $this->assertTrue($transBody['data']['email_sent']);
         }
 
-        // Verify received_at, delivered_at, status_history count (1 initial + 3 transitions = 4), and email_logs
+        // Verify received_at, delivered_at, status_history count (1 initial + 4 transitions = 5), and email_logs
         $detail1Res = $this->app->handle(
             $reqFactory->createServerRequest('GET', "/api/v1/supplier/orders/{$order1Id}")
                 ->withCookieParams([$cookieName => $supplierToken])
@@ -331,7 +342,7 @@ final class SupplierDashboardAndCrudTest extends TestCase
         $detail1Body = json_decode((string) $detail1Res->getBody(), true, 512, JSON_THROW_ON_ERROR);
         $this->assertNotNull($detail1Body['data']['order']['received_at']);
         $this->assertNotNull($detail1Body['data']['order']['delivered_at']);
-        $this->assertCount(4, $detail1Body['data']['order']['status_history']);
+        $this->assertCount(5, $detail1Body['data']['order']['status_history']);
 
         $statusEmailCount = (int) $this->db->query(
             'SELECT COUNT(*) FROM email_logs WHERE order_id = %i AND email_type = %s AND status = %s',
@@ -339,7 +350,7 @@ final class SupplierDashboardAndCrudTest extends TestCase
             'order_status_update',
             'sent'
         )->fetchSingle();
-        $this->assertSame(3, $statusEmailCount);
+        $this->assertSame(4, $statusEmailCount);
 
         // Terminal delivered order rejects further transition (422)
         $invalidTransRes = $this->app->handle(

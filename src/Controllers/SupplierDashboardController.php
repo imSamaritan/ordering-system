@@ -21,6 +21,7 @@ final class SupplierDashboardController
         'pending',
         'received',
         'in_progress',
+        'shipping',
         'delivered',
         'declined',
         'cancelled',
@@ -46,6 +47,7 @@ final class SupplierDashboardController
         'pending',
         'received',
         'in_progress',
+        'shipping',
     ];
 
     private const INVOICE_STATUSES = [
@@ -340,6 +342,7 @@ final class SupplierDashboardController
             'pending' => 0,
             'received' => 0,
             'in_progress' => 0,
+            'shipping' => 0,
             'delivered' => 0,
             'declined' => 0,
             'cancelled' => 0,
@@ -366,6 +369,7 @@ final class SupplierDashboardController
         $pendingCount = 0;
         $receivedCount = 0;
         $inProgressCount = 0;
+        $shippingCount = 0;
         $deliveredCount = 0;
         $declinedCount = 0;
         $cancelledCount = 0;
@@ -380,7 +384,7 @@ final class SupplierDashboardController
             $status = (string) $order['status'];
             $amountCents = (int) round(((float) $order['total_amount']) * 100);
             $isExcludedStatus = in_array($status, ['declined', 'cancelled'], true);
-            $isOpenStatus = in_array($status, ['pending', 'received', 'in_progress'], true);
+            $isOpenStatus = in_array($status, ['pending', 'received', 'in_progress', 'shipping'], true);
 
             if ($includeExcludedInTotal || !$isExcludedStatus) {
                 $activeRevenueCents += $amountCents;
@@ -402,6 +406,9 @@ final class SupplierDashboardController
                     break;
                 case 'in_progress':
                     $inProgressCount++;
+                    break;
+                case 'shipping':
+                    $shippingCount++;
                     break;
                 default:
                     $pendingCount++;
@@ -460,6 +467,7 @@ final class SupplierDashboardController
                 'pending_count' => $pendingCount,
                 'received_count' => $receivedCount,
                 'in_progress_count' => $inProgressCount,
+                'shipping_count' => $shippingCount,
                 'delivered_count' => $deliveredCount,
                 'declined_count' => $declinedCount,
                 'cancelled_count' => $cancelledCount,
@@ -581,7 +589,7 @@ final class SupplierDashboardController
         foreach ($companies as $company) {
             $totalOrders += (int) $company['total_orders'];
             $pendingOrders += (int) $company['pending_orders'];
-            $inProgressOrders += (int) $company['received_orders'] + (int) $company['in_progress_orders'];
+            $inProgressOrders += (int) $company['received_orders'] + (int) $company['in_progress_orders'] + (int) ($company['shipping_orders'] ?? 0);
             $deliveredOrders += (int) $company['delivered_orders'];
             $totalRevenueCents += (int) round(((float) $company['total_spend']) * 100);
             if ($company['is_active']) {

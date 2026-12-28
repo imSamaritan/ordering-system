@@ -14,16 +14,26 @@
 
 ---
 
-## 2. Supplier Portal — Smart Context-Aware Bulk Status Controls *(Completed in Phase 40)*
+## 2. Supplier Portal — Smart Context-Aware Bulk Status Controls *(Completed in Phase 40; Updated for Linear Progression in Phase 41)*
 - **Area:** Supplier Operations Portal (`/supplier` → Orders Queue bulk action bar)
-- **Goal:** Dynamically render only the valid next-status bulk buttons based on the statuses of the currently checked/selected orders:
-  - If all selected orders are **`received`** (one or multiple), render only **`In Progress`** and **`Delivered`**.
-  - If all selected orders are **`in_progress`**, render only **`Delivered`**.
-  - If all selected orders are **`pending`**, render **`Received`**, **`In Progress`**, and **`Delivered`**.
-  - If all selected orders are in terminal states (`delivered`, `declined`, `cancelled`), hide or disable forward status-transition buttons with a clear hint.
-  - Render all bulk status buttons only when a **mixed set of statuses** is selected (leveraging the existing backend behavior that applies the requested status change only to the selected invoices eligible for that transition).
-- **Design Notes:**
-  - For mixed-status selections, display the exact eligible count on each button (e.g., `Mark In Progress (3)` · `Mark Delivered (5)`) so the supplier knows how many selected rows will transition before clicking.
+- **Goal:** Dynamically render only the valid next-status bulk buttons based on the statuses of the currently checked/selected orders (updated in Phase 41 to enforce strict single-step linear progression):
+  - If all selected orders are **`pending`**, render only **`Mark Received`**.
+  - If all selected orders are **`received`**, render only **`Mark Picking`** (`in_progress`).
+  - If all selected orders are **`in_progress`** (Picking), render only **`Mark Shipping`** (`shipping`).
+  - If all selected orders are **`shipping`**, render only **`Mark Delivered`**.
+  - If all selected orders are in terminal states (`delivered`, `declined`, `cancelled`), hide forward status-transition buttons with a clear hint.
+  - Render multiple buttons only when a **mixed set of statuses** is selected, displaying exact single-step eligible counts (e.g., `Mark Received (1)` · `Mark Picking (2)` · `Mark Shipping (1)` · `Mark Delivered (1)`).
+
+---
+
+## 2b. Supplier Portal — Strict Linear Order Status Progression & Shipping Stage *(Completed in Phase 41)*
+- **Area:** Database (`orders.status` ENUM), Backend (`OrderService`, Controllers, Repositories, PDF/CSV Reports), Supplier Portal (`/supplier`), Customer Portal (`/dashboard`), and Invoices Archive (`/supplier/orders/invoices`)
+- **Goal:** Prevent supplier queue users from accidentally skipping fulfillment stages while introducing a dedicated **`Shipping`** stage before final delivery:
+  - **Linear Progression:** `pending` → `received` → `in_progress` (**Picking**) → `shipping` (**Shipping**) → `delivered` (**Delivered**).
+  - **Schema & API Compatibility (Option A):** Kept the underlying DB/API enum value `in_progress` (labelled **Picking** across UI, emails, CSVs, and PDFs) to preserve existing rows, audit logs, and filter URLs, and added `'shipping'` via reversible Phinx migration `20261228001000_add_shipping_order_status.php` (plus `database/production_install.sql` and `database/production_upgrade_phase41_shipping.sql`).
+  - **Locked Modal Status Buttons:** In the Supplier Order Detail modal, all 4 forward status buttons (`Mark Received`, `Mark Picking`, `Mark Shipping`, `Mark Delivered`) render in fixed linear order with only the immediate next stage enabled and all other forward stages disabled (`disabled` + tooltip). **`Decline`** remains active on every open stage with its confirmation dialog and automatic stock restoration.
+  - **Bulk Status Controls (Option B):** Kept Phase 40's hide-ineligible bulk action bar behavior while tightening `BULK_ALLOWED_TRANSITIONS` and `OrderService::ALLOWED_TRANSITIONS` to strict single-step linear progression.
+  - **5-Step Visual Progress Tracker:** Expanded `orderProgress.ts` and all 3 order detail modals (Supplier Queue, Supplier Invoices, Customer Dashboard) to a 5-step horizontal stepper (`Pending` → `Received` → `Picking` → `Shipping` → `Delivered`).
 
 ---
 
