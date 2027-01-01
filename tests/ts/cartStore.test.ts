@@ -117,4 +117,96 @@ describe('createCartStore', () => {
     expect(store.quantityOf(5)).toBe(0);
     expect(store.quantityOf(9)).toBe(1);
   });
+
+  it('syncs pre-add custom kg steps into CartItem and applies them to increment and decrement', () => {
+    const store = createCartStore();
+    const potatoes = makeProduct({
+      id: 20,
+      description: 'Potatoes',
+      allow_decimal: true,
+      stock_quantity: 200,
+    });
+    const butternut = makeProduct({
+      id: 21,
+      description: 'Butternut',
+      allow_decimal: true,
+      stock_quantity: 50,
+    });
+
+    // Select 10 kg before adding potatoes
+    expect(store.setStep(20, 10, true)).toBe(10);
+    expect(store.getStep(20, true)).toBe(10);
+    expect(store.increment(potatoes)).toBe(true);
+    expect(store.quantityOf(20)).toBeCloseTo(10);
+    expect(store.items.find((i) => i.productId === 20)?.stepSize).toBe(10);
+
+    // Increment via incrementById (Cart Drawer) with synced 10 kg step
+    expect(store.incrementById(20)).toBe(true);
+    expect(store.quantityOf(20)).toBeCloseTo(20);
+
+    // Select 6.5 kg for butternut
+    store.setStep(21, 6.5, true);
+    expect(store.increment(butternut)).toBe(true);
+    expect(store.increment(butternut)).toBe(true);
+    expect(store.quantityOf(21)).toBeCloseTo(13);
+
+    store.decrement(21);
+    expect(store.quantityOf(21)).toBeCloseTo(6.5);
+
+    // Verify step persistence across reload
+    const reloaded = createCartStore();
+    reloaded.init();
+    expect(reloaded.getStep(20, true)).toBe(10);
+    expect(reloaded.getStep(21, true)).toBe(6.5);
+  });
+
+  it('clamps large step increments at max stock and supports direct setQuantity updates', () => {
+    const store = createCartStore();
+    const potatoes = makeProduct({
+      id: 30,
+      description: 'Potatoes',
+      allow_decimal: true,
+      stock_quantity: 25,
+    });
+
+    store.setStep(30, 20, true);
+    expect(store.increment(potatoes)).toBe(true);
+    expect(store.quantityOf(30)).toBeCloseTo(20);
+
+    // Next +20 kg clamps to 25.0 kg instead of rejecting
+    expect(store.increment(potatoes)).toBe(true);
+    expect(store.quantityOf(30)).toBeCloseTo(25);
+
+    // Already at max stock => returns false
+    expect(store.increment(potatoes)).toBe(false);
+    expect(store.incrementById(30)).toBe(false);
+
+    // Direct numeric typing: exact, clamped, invalid revert, zero removal
+    expect(store.setQuantity(potatoes, '15.5')).toEqual({
+      status: 'updated',
+      quantity: 15.5,
+      maxStock: 25,
+    });
+    expect(store.quantityOf(30)).toBeCloseTo(15.5);
+
+    expect(store.setQuantity(30, '150')).toEqual({
+      status: 'clamped',
+      quantity: 25,
+      maxStock: 25,
+    });
+    expect(store.quantityOf(30)).toBeCloseTo(25);
+
+    expect(store.setQuantity(30, 'not-a-number')).toEqual({
+      status: 'invalid',
+      quantity: 25,
+    });
+    expect(store.quantityOf(30)).toBeCloseTo(25);
+
+    expect(store.setQuantity(30, '0')).toEqual({
+      status: 'removed',
+      quantity: 0,
+    });
+    expect(store.quantityOf(30)).toBe(0);
+    expect(store.items).toHaveLength(0);
+  });
 });

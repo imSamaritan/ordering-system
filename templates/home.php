@@ -188,12 +188,40 @@
                                 <span x-text="formatPrice(product.unit_price)"></span>
                                 <span class="text-xs font-normal text-stone-500 dark:text-stone-400" x-text="'/ ' + product.unit_name"></span>
                             </p>
-                            <span class="text-[11px] text-stone-500 dark:text-stone-400" x-text="product.allow_decimal ? 'Step: 0.1 kg' : 'Step: 1 ' + product.unit_name"></span>
+                            <span class="text-[11px] text-stone-500 dark:text-stone-400" x-text="'Step: ' + formatStepLabel(stepFor(product), product.unit_name)"></span>
                         </div>
                     </div>
 
                     <!-- Quantity / Add to Cart Controls -->
-                    <div class="pt-2 border-t border-stone-100 dark:border-stone-800">
+                    <div class="pt-2 border-t border-stone-100 dark:border-stone-800 space-y-2">
+                        <div
+                            x-show="product.allow_decimal && product.stock_quantity > 0"
+                            class="flex items-center justify-between gap-2"
+                        >
+                            <label
+                                :for="'storefront-step-' + product.id"
+                                class="text-[11px] font-medium text-stone-500 dark:text-stone-400 shrink-0"
+                            >
+                                Step
+                            </label>
+                            <select
+                                :id="'storefront-step-' + product.id"
+                                data-storefront-step-select="true"
+                                :aria-label="'Step size for ' + product.description"
+                                :value="String(stepFor(product))"
+                                @change="setProductStep(product, $event.target.value)"
+                                class="rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800 px-2 py-1 text-xs font-semibold text-stone-800 dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                            >
+                                <template x-for="opt in decimalStepOptions" :key="opt">
+                                    <option
+                                        :value="String(opt)"
+                                        :selected="stepFor(product) === opt"
+                                        x-text="formatStepLabel(opt, product.unit_name)"
+                                    ></option>
+                                </template>
+                            </select>
+                        </div>
+
                         <template x-if="$store.cart.quantityOf(product.id) === 0">
                             <button
                                 type="button"
@@ -201,28 +229,38 @@
                                 @click="addOrIncrement(product)"
                                 class="w-full min-h-10 sm:min-h-9 rounded-xl bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 disabled:bg-stone-300 dark:disabled:bg-stone-700 dark:disabled:text-stone-400 disabled:cursor-not-allowed text-white py-2 px-3 text-xs font-semibold transition-colors cursor-pointer"
                             >
-                                <span x-text="product.stock_quantity <= 0 ? 'Out of Stock' : (product.allow_decimal ? 'Add 0.1 kg' : 'Add 1 ' + product.unit_name)"></span>
+                                <span x-text="product.stock_quantity <= 0 ? 'Out of Stock' : 'Add ' + formatStepLabel(stepFor(product), product.unit_name)"></span>
                             </button>
                         </template>
 
                         <template x-if="$store.cart.quantityOf(product.id) > 0">
-                            <div class="flex items-center justify-between gap-2 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 rounded-xl p-1">
+                            <div class="flex items-center justify-between gap-1.5 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 rounded-xl p-1">
                                 <button
                                     type="button"
                                     @click="decrementProduct(product.id)"
-                                    class="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-white dark:bg-stone-900 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 font-bold text-base sm:text-sm border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer"
+                                    class="w-10 h-10 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-white dark:bg-stone-900 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 font-bold text-base sm:text-sm border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer"
                                     aria-label="Decrease quantity"
                                 >
                                     &minus;
                                 </button>
-                                <span class="text-xs font-bold text-emerald-950 dark:text-emerald-100 font-mono">
-                                    <span x-text="$store.cart.formatQuantity($store.cart.quantityOf(product.id), Boolean(product.allow_decimal))"></span>
-                                    <span class="font-sans font-medium text-emerald-700 dark:text-emerald-300" x-text="' ' + product.unit_name"></span>
-                                </span>
+                                <div class="flex items-center justify-center gap-1 min-w-0 flex-1">
+                                    <input
+                                        type="text"
+                                        data-storefront-qty-input="true"
+                                        :inputmode="product.allow_decimal ? 'decimal' : 'numeric'"
+                                        :aria-label="'Quantity for ' + product.description + ' in ' + product.unit_name"
+                                        :value="$store.cart.formatQuantity($store.cart.quantityOf(product.id), Boolean(product.allow_decimal))"
+                                        @focus="$event.target.select()"
+                                        @change="commitQuantityInput(product, $event)"
+                                        @keydown.enter.prevent="$event.target.blur()"
+                                        class="w-16 sm:w-16 rounded-md border border-emerald-200/80 dark:border-emerald-800 bg-white dark:bg-stone-900 px-1.5 py-1 text-center text-xs font-bold font-mono text-emerald-950 dark:text-emerald-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                    >
+                                    <span class="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 shrink-0" x-text="product.unit_name"></span>
+                                </div>
                                 <button
                                     type="button"
                                     @click="addOrIncrement(product)"
-                                    class="w-10 h-10 sm:w-8 sm:h-8 rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-base sm:text-sm transition-colors cursor-pointer"
+                                    class="w-10 h-10 sm:w-8 sm:h-8 shrink-0 rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-base sm:text-sm transition-colors cursor-pointer"
                                     aria-label="Increase quantity"
                                 >
                                     +

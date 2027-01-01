@@ -514,30 +514,70 @@ $versionedAsset = static function (string $relativePath) use ($assetBase, $publi
                                         </button>
                                     </div>
 
-                                    <div class="mt-3 flex items-center justify-between gap-2">
-                                        <div class="inline-flex items-center gap-2">
-                                            <button
-                                                type="button"
-                                                @click="$store.cart.decrement(item.productId)"
-                                                class="w-9 h-9 sm:w-7 sm:h-7 rounded-md bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 font-bold text-sm sm:text-xs cursor-pointer"
-                                                aria-label="Decrease cart item quantity"
+                                    <div class="mt-3 space-y-2">
+                                        <div
+                                            x-show="item.allowDecimal"
+                                            class="flex items-center justify-between gap-2"
+                                        >
+                                            <label
+                                                :for="'cart-step-' + item.productId"
+                                                class="text-[11px] font-medium text-stone-500 dark:text-stone-400 shrink-0"
                                             >
-                                                &minus;
-                                            </button>
-                                            <span class="text-xs font-mono font-semibold text-stone-900 dark:text-stone-100 min-w-16 text-center">
-                                                <span x-text="$store.cart.formatQuantity(item.quantityTenths / 10, item.allowDecimal)"></span>
-                                                <span x-text="' ' + item.unitName"></span>
-                                            </span>
-                                            <button
-                                                type="button"
-                                                @click="incrementCartItem(item.productId)"
-                                                class="w-9 h-9 sm:w-7 sm:h-7 rounded-md bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-sm sm:text-xs cursor-pointer"
-                                                aria-label="Increase cart item quantity"
+                                                Step
+                                            </label>
+                                            <select
+                                                :id="'cart-step-' + item.productId"
+                                                data-cart-step-select="true"
+                                                :aria-label="'Step size for ' + item.description"
+                                                :value="String(itemStep(item))"
+                                                @change="setCartItemStep(item, $event.target.value)"
+                                                class="rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-2 py-0.5 text-[11px] font-semibold text-stone-800 dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
                                             >
-                                                +
-                                            </button>
+                                                <template x-for="opt in decimalStepOptions" :key="opt">
+                                                    <option
+                                                        :value="String(opt)"
+                                                        :selected="itemStep(item) === opt"
+                                                        x-text="formatStepLabel(opt, item.unitName)"
+                                                    ></option>
+                                                </template>
+                                            </select>
                                         </div>
-                                        <span class="text-sm font-bold text-emerald-900 dark:text-emerald-400 font-mono" x-text="formatPrice($store.cart.lineTotal(item))"></span>
+
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div class="inline-flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    @click="$store.cart.decrement(item.productId)"
+                                                    class="w-9 h-9 sm:w-7 sm:h-7 rounded-md bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 font-bold text-sm sm:text-xs cursor-pointer"
+                                                    aria-label="Decrease cart item quantity"
+                                                >
+                                                    &minus;
+                                                </button>
+                                                <div class="inline-flex items-center gap-1">
+                                                    <input
+                                                        type="text"
+                                                        data-cart-qty-input="true"
+                                                        :inputmode="item.allowDecimal ? 'decimal' : 'numeric'"
+                                                        :aria-label="'Cart quantity for ' + item.description + ' in ' + item.unitName"
+                                                        :value="$store.cart.formatQuantity(item.quantityTenths / 10, item.allowDecimal)"
+                                                        @focus="$event.target.select()"
+                                                        @change="commitCartItemQuantity(item, $event)"
+                                                        @keydown.enter.prevent="$event.target.blur()"
+                                                        class="w-16 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-1.5 py-1 text-center text-xs font-mono font-semibold text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                    >
+                                                    <span class="text-[11px] font-medium text-stone-600 dark:text-stone-400" x-text="item.unitName"></span>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    @click="incrementCartItem(item.productId)"
+                                                    class="w-9 h-9 sm:w-7 sm:h-7 rounded-md bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-sm sm:text-xs cursor-pointer"
+                                                    aria-label="Increase cart item quantity"
+                                                >
+                                                    +
+                                                </button>
+                                            </div>
+                                            <span class="text-sm font-bold text-emerald-900 dark:text-emerald-400 font-mono" x-text="formatPrice($store.cart.lineTotal(item))"></span>
+                                        </div>
                                     </div>
                                 </div>
                             </template>

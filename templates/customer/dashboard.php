@@ -1980,10 +1980,18 @@ $base = $basePath ?? '';
                                                                 class="w-6 h-6 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 font-bold text-xs cursor-pointer"
                                                                 aria-label="Decrease quantity in list"
                                                             >&minus;</button>
-                                                            <span
-                                                                class="text-[11px] font-mono font-semibold text-stone-900 dark:text-stone-100 min-w-14 text-center"
-                                                                x-text="formatPickerItemQty(product.id)"
-                                                            ></span>
+                                                            <input
+                                                                type="text"
+                                                                data-template-picker-qty-input="true"
+                                                                :inputmode="product.allow_decimal ? 'decimal' : 'numeric'"
+                                                                :aria-label="'Quantity in list for ' + product.description"
+                                                                :value="formatPickerItemQtyValue(product.id)"
+                                                                @focus="$event.target.select()"
+                                                                @change="commitEditTemplateItemQuantity(product.id, $event)"
+                                                                @keydown.enter.prevent="$event.target.blur()"
+                                                                class="w-14 rounded border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-1 py-0.5 text-center text-[11px] font-mono font-semibold text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                            >
+                                                            <span class="text-[10px] font-medium text-stone-500 dark:text-stone-400" x-text="product.unit_name || 'Unit'"></span>
                                                             <button
                                                                 type="button"
                                                                 @click="incrementEditTemplateItem(product.id)"
@@ -2029,7 +2037,35 @@ $base = $basePath ?? '';
                                         </p>
                                     </div>
 
-                                    <div class="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                                    <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
+                                        <div
+                                            x-show="item.allow_decimal"
+                                            class="inline-flex items-center gap-1"
+                                        >
+                                            <label
+                                                :for="'template-step-' + item.product_id"
+                                                class="sr-only"
+                                            >
+                                                Step size
+                                            </label>
+                                            <select
+                                                :id="'template-step-' + item.product_id"
+                                                data-template-step-select="true"
+                                                :aria-label="'Step size for ' + item.description"
+                                                :value="String(item.stepSize)"
+                                                @change="setEditTemplateItemStep(item.product_id, $event.target.value)"
+                                                class="rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-1.5 py-1 text-[11px] font-semibold text-stone-800 dark:text-stone-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                                            >
+                                                <template x-for="opt in decimalStepOptions" :key="opt">
+                                                    <option
+                                                        :value="String(opt)"
+                                                        :selected="item.stepSize === opt"
+                                                        x-text="formatStepLabel(opt, item.unit_name)"
+                                                    ></option>
+                                                </template>
+                                            </select>
+                                        </div>
+
                                         <div class="inline-flex items-center gap-1.5">
                                             <button
                                                 type="button"
@@ -2037,7 +2073,20 @@ $base = $basePath ?? '';
                                                 class="w-7 h-7 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-800 dark:text-stone-200 font-bold text-xs cursor-pointer"
                                                 aria-label="Decrease quantity"
                                             >&minus;</button>
-                                            <span class="text-xs font-mono font-semibold text-stone-900 dark:text-stone-100 min-w-16 text-center" x-text="formatEditableItemQty(item)"></span>
+                                            <div class="inline-flex items-center gap-1">
+                                                <input
+                                                    type="text"
+                                                    data-template-qty-input="true"
+                                                    :inputmode="item.allow_decimal ? 'decimal' : 'numeric'"
+                                                    :aria-label="'Quantity for ' + item.description + ' in ' + item.unit_name"
+                                                    :value="formatEditableQtyValue(item)"
+                                                    @focus="$event.target.select()"
+                                                    @change="commitEditTemplateItemQuantity(item.product_id, $event)"
+                                                    @keydown.enter.prevent="$event.target.blur()"
+                                                    class="w-16 rounded-md border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 px-1.5 py-1 text-center text-xs font-mono font-semibold text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                                >
+                                                <span class="text-[11px] font-medium text-stone-600 dark:text-stone-400" x-text="item.unit_name"></span>
+                                            </div>
                                             <button
                                                 type="button"
                                                 @click="incrementEditTemplateItem(item.product_id)"
