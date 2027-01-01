@@ -1,6 +1,7 @@
 import { apiRequest, formatCurrency, getBasePath } from './api.js';
 import { broadcastSyncSignal } from './liveSync.js';
 import { getLocalTodayDateString } from './orderProgress.js';
+import { DECIMAL_STEP_OPTIONS, formatStepLabel, stepToTenths } from './quantitySteps.js';
 import type { CartItem, Order, OrderTemplate } from '../types/index.js';
 
 interface PlaceOrderPayload {
@@ -27,6 +28,7 @@ export interface CartCategoryGroup {
 }
 
 export interface CartDrawerComponent {
+  decimalStepOptions: readonly number[];
   orderNotes: string;
   poNumber: string;
   requestedDeliveryDate: string;
@@ -51,7 +53,11 @@ export interface CartDrawerComponent {
   collapseAllCategories(): void;
   expandAllCategories(): void;
   clearCart(): Promise<void>;
+  itemStep(item: CartItem): number;
+  setCartItemStep(item: CartItem, rawStep: string | number): void;
+  formatStepLabel(step: number, unitName?: string): string;
   incrementCartItem(productId: number): void;
+  commitCartItemQuantity(item: CartItem, event: Event): void;
   productImageUrl(imagePath: string | null | undefined): string;
   markImageBroken(productId: number): void;
   formatPrice(amount: number): string;
@@ -67,6 +73,7 @@ export interface CartDrawerComponent {
 
 export function cartDrawer(): CartDrawerComponent {
   return {
+    decimalStepOptions: DECIMAL_STEP_OPTIONS,
     orderNotes: '',
     poNumber: '',
     requestedDeliveryDate: '',
@@ -298,12 +305,73 @@ export function cartDrawer(): CartDrawerComponent {
       }
     },
 
+    itemStep(item: CartItem): number {
+      const cart = window.Alpine.store('cart');
+      return cart.getStep(item.productId, item.allowDecimal, item.stepSize);
+    },
+
+    setCartItemStep(item: CartItem, rawStep: string | number): void {
+      const cart = window.Alpine.store('cart');
+      cart.setStep(item.productId, Number(rawStep), item.allowDecimal);
+    },
+
+    formatStepLabel(step: number, unitName?: string): string {
+      return formatStepLabel(step, unitName ?? 'Unit');
+    },
+
     incrementCartItem(productId: number): void {
       const cart = window.Alpine.store('cart');
       const toast = window.Alpine.store('toast');
+      const existing = cart.items.find((i) => i.productId === productId);
+      if (!existing) {
+        return;
+      }
+      const beforeTenths = existing.quantityTenths;
+      const stepTenths = stepToTenths(this.itemStep(existing), existing.allowDecimal);
       const ok = cart.incrementById(productId);
       if (!ok) {
         toast.push('Maximum available stock reached for this item.', 'error');
+        return;
+      }
+      const afterTenths = Math.round(cart.quantityOf(productId) * 10);
+      if (afterTenths < beforeTenths + stepTenths) {
+        toast.push(
+          `Adjusted ${existing.description} to maximum available stock (${cart.formatQuantity(afterTenths / 10, existing.allowDecimal)} ${existing.unitName}).`,
+          'info'
+        );
+      }
+    },
+
+    commitCartItemQuantity(item: CartItem, event: Event): void {
+      const input = event.target as HTMLInputElement | null;
+      if (!input) {
+        return;
+      }
+      const cart = window.Alpine.store('cart');
+      const toast = window.Alpine.store('toast');
+      const result = cart.setQuantity(item.productId, input.value);
+
+      if (result.status === 'removed') {
+        return;
+      }
+
+      if (result.status === 'invalid') {
+        input.value = cart.formatQuantity(result.quantity, item.allowDecimal);
+        return;
+      }
+
+      if (result.status === 'out_of_stock') {
+        input.value = cart.formatQuantity(result.quantity, item.allowDecimal);
+        toast.push(`${item.description} is currently out of stock.`, 'error');
+        return;
+      }
+
+      input.value = cart.formatQuantity(result.quantity, item.allowDecimal);
+      if (result.status === 'clamped') {
+        toast.push(
+          `Adjusted ${item.description} to maximum available stock (${cart.formatQuantity(result.quantity, item.allowDecimal)} ${item.unitName}).`,
+          'info'
+        );
       }
     },
 

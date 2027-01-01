@@ -29,10 +29,19 @@ import {
   type PaginationItem,
 } from '../shared/pagination.js';
 import {
+  DECIMAL_STEP_OPTIONS,
+  DEFAULT_DECIMAL_STEP,
+  DEFAULT_INTEGER_STEP,
+  formatStepLabel as formatQuantityStepLabel,
+  stepToTenths,
+} from '../shared/quantitySteps.js';
+import {
   addOrIncrementTemplateItem,
   calculateTemplateEstimatedTotal,
   filterPickerProducts,
   findTemplateItemByProductId,
+  setTemplateItemQuantity,
+  setTemplateItemStep,
   type EditableTemplateItem,
 } from '../shared/templateProductPicker.js';
 import {
@@ -292,8 +301,13 @@ export interface CustomerDashboardComponent {
   get filteredPickerProducts(): Product[];
   getPickerItemInTemplate(productId: number): EditableTemplateItem | null;
   isProductInEditTemplate(productId: number): boolean;
+  decimalStepOptions: readonly number[];
+  formatStepLabel(step: number, unitName?: string): string;
   formatPickerItemQty(productId: number): string;
+  formatPickerItemQtyValue(productId: number): string;
   addProductToEditTemplate(product: Product): void;
+  setEditTemplateItemStep(productId: number, rawStep: string | number): void;
+  commitEditTemplateItemQuantity(productId: number, event: Event): void;
   incrementEditTemplateItem(productId: number): void;
   decrementEditTemplateItem(productId: number): void;
   removeEditTemplateItem(productId: number): void;
@@ -306,6 +320,7 @@ export interface CustomerDashboardComponent {
     item: Pick<OrderTemplateItem, 'quantity' | 'unit_name' | 'allow_decimal'>
   ): string;
   formatEditableItemQty(item: EditableTemplateItem): string;
+  formatEditableQtyValue(item: EditableTemplateItem): string;
   reorderOrder(orderId: number): Promise<void>;
   confirmReorder(mode: 'merge' | 'replace'): void;
   cancelReorderChoice(): void;
@@ -410,6 +425,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
     savingOrderTemplate: false,
     saveOrderTemplateError: '',
     editTemplateModalOpen: false,
+    decimalStepOptions: DECIMAL_STEP_OPTIONS,
     templateModalMode: 'edit',
     editingTemplateId: null,
     editTemplateName: '',
@@ -1366,6 +1382,10 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       return findTemplateItemByProductId(this.editTemplateItems, productId) !== null;
     },
 
+    formatStepLabel(step: number, unitName?: string): string {
+      return formatQuantityStepLabel(step, unitName ?? 'Unit');
+    },
+
     formatPickerItemQty(productId: number): string {
       const item = findTemplateItemByProductId(this.editTemplateItems, productId);
       if (!item) {
@@ -1374,9 +1394,49 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       return this.formatEditableItemQty(item);
     },
 
+    formatPickerItemQtyValue(productId: number): string {
+      const item = findTemplateItemByProductId(this.editTemplateItems, productId);
+      if (!item) {
+        return '';
+      }
+      return this.formatEditableQtyValue(item);
+    },
+
     addProductToEditTemplate(product: Product): void {
       this.editTemplateItems = addOrIncrementTemplateItem(this.editTemplateItems, product);
       this.editTemplateError = '';
+    },
+
+    setEditTemplateItemStep(productId: number, rawStep: string | number): void {
+      this.editTemplateItems = setTemplateItemStep(
+        this.editTemplateItems,
+        productId,
+        Number(rawStep)
+      );
+    },
+
+    commitEditTemplateItemQuantity(productId: number, event: Event): void {
+      const input = event.target as HTMLInputElement | null;
+      if (!input) {
+        return;
+      }
+      const target = findTemplateItemByProductId(this.editTemplateItems, productId);
+      if (!target) {
+        return;
+      }
+      const result = setTemplateItemQuantity(this.editTemplateItems, productId, input.value);
+      if (result.status === 'invalid') {
+        input.value = this.formatEditableQtyValue(target);
+        return;
+      }
+      this.editTemplateItems = result.items;
+      this.editTemplateError = '';
+      if (result.status === 'updated') {
+        const updated = findTemplateItemByProductId(this.editTemplateItems, productId);
+        if (updated) {
+          input.value = this.formatEditableQtyValue(updated);
+        }
+      }
     },
 
     openCreateTemplateModal(): void {
@@ -1406,6 +1466,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         description: item.description,
         unit_name: item.unit_name,
         allow_decimal: Boolean(item.allow_decimal),
+        stepSize: item.allow_decimal ? DEFAULT_DECIMAL_STEP : DEFAULT_INTEGER_STEP,
         unit_price: item.unit_price,
         stock_quantity: item.stock_quantity,
         is_active: Boolean(item.is_active),
@@ -1444,7 +1505,7 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       if (!target) {
         return;
       }
-      const stepTenths = target.allow_decimal ? 1 : 10;
+      const stepTenths = stepToTenths(target.stepSize, target.allow_decimal);
       target.quantityTenths += stepTenths;
     },
 
@@ -1453,9 +1514,10 @@ export function customerDashboardPage(): CustomerDashboardComponent {
       if (!target) {
         return;
       }
-      const stepTenths = target.allow_decimal ? 1 : 10;
-      if (target.quantityTenths - stepTenths >= stepTenths) {
-        target.quantityTenths -= stepTenths;
+      const stepTenths = stepToTenths(target.stepSize, target.allow_decimal);
+      const minTenths = target.allow_decimal ? 1 : 10;
+      if (target.quantityTenths > minTenths) {
+        target.quantityTenths = Math.max(minTenths, target.quantityTenths - stepTenths);
       }
     },
 
@@ -1680,6 +1742,14 @@ export function customerDashboardPage(): CustomerDashboardComponent {
         return `${qty.toFixed(1)} ${item.unit_name}`;
       }
       return `${Math.round(qty)} ${item.unit_name}`;
+    },
+
+    formatEditableQtyValue(item: EditableTemplateItem): string {
+      const qty = item.quantityTenths / 10;
+      if (item.allow_decimal) {
+        return qty.toFixed(1);
+      }
+      return String(Math.round(qty));
     },
 
     startEditingNotes(): void {

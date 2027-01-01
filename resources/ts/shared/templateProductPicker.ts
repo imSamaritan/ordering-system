@@ -1,14 +1,28 @@
 import type { Product } from '../types/index.js';
+import {
+  DEFAULT_DECIMAL_STEP,
+  DEFAULT_INTEGER_STEP,
+  normalizeStep,
+  parseQuantityInputToTenths,
+  stepToTenths,
+} from './quantitySteps.js';
 
 export interface EditableTemplateItem {
   product_id: number;
   description: string;
   unit_name: string;
   allow_decimal: boolean;
+  stepSize: number;
   unit_price: number;
   stock_quantity: number;
   is_active: boolean;
   quantityTenths: number;
+}
+
+export interface TemplateQuantityUpdateResult {
+  items: EditableTemplateItem[];
+  status: 'updated' | 'removed' | 'invalid';
+  quantity: number;
 }
 
 /**
@@ -64,12 +78,16 @@ export function filterPickerProducts(
  */
 export function createEditableTemplateItemFromProduct(product: Product): EditableTemplateItem {
   const allowDecimal = Boolean(product.allow_decimal);
+  const stepSize = allowDecimal
+    ? normalizeStep(product.step_size ?? DEFAULT_DECIMAL_STEP, true)
+    : DEFAULT_INTEGER_STEP;
 
   return {
     product_id: product.id,
     description: product.description,
     unit_name: product.unit_name ?? 'Unit',
     allow_decimal: allowDecimal,
+    stepSize,
     unit_price: Number(product.unit_price),
     stock_quantity: Number(product.stock_quantity),
     is_active: Boolean(product.is_active),
@@ -78,7 +96,7 @@ export function createEditableTemplateItemFromProduct(product: Product): Editabl
 }
 
 /**
- * Add a catalog product to an editable template list, or increment its quantity by one step if already present.
+ * Add a catalog product to an editable template list, or increment its quantity by one active step if already present.
  */
 export function addOrIncrementTemplateItem(
   items: readonly EditableTemplateItem[],
@@ -93,7 +111,7 @@ export function addOrIncrementTemplateItem(
     if (idx !== existingIndex) {
       return item;
     }
-    const stepTenths = defaultTemplateQuantityTenths(item.allow_decimal);
+    const stepTenths = stepToTenths(item.stepSize, item.allow_decimal);
     return {
       ...item,
       unit_price: Number(product.unit_price),
@@ -102,6 +120,65 @@ export function addOrIncrementTemplateItem(
       quantityTenths: item.quantityTenths + stepTenths,
     };
   });
+}
+
+/**
+ * Update the active step size for an item in an editable template list.
+ */
+export function setTemplateItemStep(
+  items: readonly EditableTemplateItem[],
+  productId: number,
+  rawStep: number
+): EditableTemplateItem[] {
+  return items.map((item) => {
+    if (item.product_id !== productId) {
+      return item;
+    }
+    return {
+      ...item,
+      stepSize: normalizeStep(rawStep, item.allow_decimal),
+    };
+  });
+}
+
+/**
+ * Parse and apply a direct numeric quantity input to an editable template item.
+ * Typing 0 removes the item; invalid input leaves items unchanged.
+ */
+export function setTemplateItemQuantity(
+  items: readonly EditableTemplateItem[],
+  productId: number,
+  rawValue: string | number
+): TemplateQuantityUpdateResult {
+  const target = items.find((item) => item.product_id === productId);
+  if (!target) {
+    return { items: [...items], status: 'invalid', quantity: 0 };
+  }
+
+  const parsedTenths = parseQuantityInputToTenths(String(rawValue), target.allow_decimal);
+  if (parsedTenths === null) {
+    return {
+      items: [...items],
+      status: 'invalid',
+      quantity: target.quantityTenths / 10,
+    };
+  }
+
+  if (parsedTenths === 0) {
+    return {
+      items: items.filter((item) => item.product_id !== productId),
+      status: 'removed',
+      quantity: 0,
+    };
+  }
+
+  return {
+    items: items.map((item) =>
+      item.product_id === productId ? { ...item, quantityTenths: parsedTenths } : item
+    ),
+    status: 'updated',
+    quantity: parsedTenths / 10,
+  };
 }
 
 export function findTemplateItemByProductId(

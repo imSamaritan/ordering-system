@@ -1,4 +1,5 @@
 import { apiRequest, formatCurrency, getBasePath } from '../shared/api.js';
+import { DECIMAL_STEP_OPTIONS, formatStepLabel, stepToTenths } from '../shared/quantitySteps.js';
 import type { Category, Order, Product } from '../types/index.js';
 
 interface CategoriesPayload {
@@ -13,6 +14,7 @@ interface ProductsPayload {
 export interface StorefrontComponent {
   categories: Category[];
   products: Product[];
+  decimalStepOptions: readonly number[];
   loading: boolean;
   loadError: string;
   search: string;
@@ -26,8 +28,12 @@ export interface StorefrontComponent {
   get totalActiveCount(): number;
   imageUrl(product: Product): string;
   markImageBroken(productId: number): void;
+  stepFor(product: Product): number;
+  setProductStep(product: Product, rawStep: string | number): void;
+  formatStepLabel(step: number, unitName?: string): string;
   addOrIncrement(product: Product): void;
   decrementProduct(productId: number): void;
+  commitQuantityInput(product: Product, event: Event): void;
   formatPrice(amount: number): string;
   dismissConfirmation(): void;
 }
@@ -36,6 +42,7 @@ export function storefrontPage(): StorefrontComponent {
   return {
     categories: [],
     products: [],
+    decimalStepOptions: DECIMAL_STEP_OPTIONS,
     loading: true,
     loadError: '',
     search: '',
@@ -117,6 +124,20 @@ export function storefrontPage(): StorefrontComponent {
       this.brokenImages[productId] = true;
     },
 
+    stepFor(product: Product): number {
+      const cart = window.Alpine.store('cart');
+      return cart.getStep(product.id, Boolean(product.allow_decimal), product.step_size);
+    },
+
+    setProductStep(product: Product, rawStep: string | number): void {
+      const cart = window.Alpine.store('cart');
+      cart.setStep(product.id, Number(rawStep), Boolean(product.allow_decimal));
+    },
+
+    formatStepLabel(step: number, unitName?: string): string {
+      return formatStepLabel(step, unitName ?? 'Unit');
+    },
+
     addOrIncrement(product: Product): void {
       const cart = window.Alpine.store('cart');
       const toast = window.Alpine.store('toast');
@@ -126,11 +147,23 @@ export function storefrontPage(): StorefrontComponent {
         return;
       }
 
+      const allowDecimal = Boolean(product.allow_decimal);
+      const beforeTenths = Math.round(cart.quantityOf(product.id) * 10);
+      const stepTenths = stepToTenths(this.stepFor(product), allowDecimal);
       const added = cart.increment(product);
       if (!added) {
         toast.push(
-          `Maximum available stock reached for ${product.description} (${product.stock_quantity} ${product.unit_name ?? 'Unit'}).`,
+          `Maximum available stock reached for ${product.description} (${cart.formatQuantity(product.stock_quantity, allowDecimal)} ${product.unit_name ?? 'Unit'}).`,
           'error'
+        );
+        return;
+      }
+
+      const afterTenths = Math.round(cart.quantityOf(product.id) * 10);
+      if (afterTenths < beforeTenths + stepTenths) {
+        toast.push(
+          `Adjusted ${product.description} to maximum available stock (${cart.formatQuantity(afterTenths / 10, allowDecimal)} ${product.unit_name ?? 'Unit'}).`,
+          'info'
         );
       }
     },
@@ -138,6 +171,40 @@ export function storefrontPage(): StorefrontComponent {
     decrementProduct(productId: number): void {
       const cart = window.Alpine.store('cart');
       cart.decrement(productId);
+    },
+
+    commitQuantityInput(product: Product, event: Event): void {
+      const input = event.target as HTMLInputElement | null;
+      if (!input) {
+        return;
+      }
+      const cart = window.Alpine.store('cart');
+      const toast = window.Alpine.store('toast');
+      const allowDecimal = Boolean(product.allow_decimal);
+      const result = cart.setQuantity(product, input.value);
+
+      if (result.status === 'removed') {
+        return;
+      }
+
+      if (result.status === 'invalid') {
+        input.value = cart.formatQuantity(result.quantity, allowDecimal);
+        return;
+      }
+
+      if (result.status === 'out_of_stock') {
+        input.value = cart.formatQuantity(result.quantity, allowDecimal);
+        toast.push(`${product.description} is currently out of stock.`, 'error');
+        return;
+      }
+
+      input.value = cart.formatQuantity(result.quantity, allowDecimal);
+      if (result.status === 'clamped') {
+        toast.push(
+          `Adjusted ${product.description} to maximum available stock (${cart.formatQuantity(result.quantity, allowDecimal)} ${product.unit_name ?? 'Unit'}).`,
+          'info'
+        );
+      }
     },
 
     formatPrice(amount: number): string {
